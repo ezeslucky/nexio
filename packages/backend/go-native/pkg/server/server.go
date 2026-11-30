@@ -1426,7 +1426,7 @@ func (s *Server) handleOAuthPreflight(w http.ResponseWriter, r *http.Request) {
 	stateBytes, _ := json.Marshal(statePayload)
 	stateParam := url.QueryEscape(string(stateBytes))
 
-	loginURL := fmt.Sprintf("http://localhost:8080/api/oauth/login?provider=%s&redirect_uri=%s&state=%s", provider, url.QueryEscape(redirectURI), stateParam)
+	loginURL := fmt.Sprintf("/oauth/login?provider=%s&redirect_uri=%s&state=%s", provider, url.QueryEscape(redirectURI), stateParam)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"url": loginURL,

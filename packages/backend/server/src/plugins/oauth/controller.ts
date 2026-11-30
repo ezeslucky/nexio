@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
@@ -60,21 +61,59 @@ export class OAuthController {
       client_nonce: clientNonce,
     } = input.data;
     const provider = OAuthProviderName[label as keyof typeof OAuthProviderName];
-    return await this.oauth.preflight({
-      provider,
-      redirectUri: redirectUri
-        ? this.url.canonicalRedirectUri(redirectUri)
-        : undefined,
-      client,
-      clientNonce,
-      clientVersion: getClientVersionFromRequest(req) ?? undefined,
-      callbackUrl: this.url.link(
-        provider === OAuthProviderName.Apple
-          ? '/api/oauth/callback'
-          : '/oauth/callback'
-      ),
-      ...this.url.redirectPolicy(),
-    });
+    try {
+      return await this.oauth.preflight({
+        provider,
+        redirectUri: redirectUri
+          ? this.url.canonicalRedirectUri(redirectUri)
+          : undefined,
+        client,
+        clientNonce,
+        clientVersion: getClientVersionFromRequest(req) ?? undefined,
+        callbackUrl: this.url.link(
+          provider === OAuthProviderName.Apple
+            ? '/api/oauth/callback'
+            : '/oauth/callback'
+        ),
+        ...this.url.redirectPolicy(),
+      });
+    } catch {
+      throw new UnknownOauthProvider({ name: label });
+    }
+  }
+
+  @Public()
+  @Get('/login')
+  async login(@Req() req: Request, @Res() res: Response) {
+    const providerQuery = (req.query.provider as string) || 'Google';
+    const redirectUriQuery = (req.query.redirect_uri as string) || '/';
+    const provider =
+      OAuthProviderName[providerQuery as keyof typeof OAuthProviderName];
+    if (provider) {
+      try {
+        const preflightRes = await this.oauth.preflight({
+          provider,
+          redirectUri: this.url.canonicalRedirectUri(redirectUriQuery),
+          client: 'web',
+          clientNonce: 'web_nonce',
+          callbackUrl: this.url.link(
+            provider === OAuthProviderName.Apple
+              ? '/api/oauth/callback'
+              : '/oauth/callback'
+          ),
+          ...this.url.redirectPolicy(),
+        });
+        if (preflightRes?.url) {
+          return res.redirect(preflightRes.url);
+        }
+      } catch {
+        // Fallback below
+      }
+    }
+    return this.url.safeRedirect(
+      res,
+      `/sign-in?error=${encodeURIComponent(`${providerQuery} OAuth is not configured on this server.`)}`
+    );
   }
 
   @Public()

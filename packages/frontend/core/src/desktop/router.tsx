@@ -99,7 +99,9 @@ export const topLevelRoutes = [
           return {
             Component: () => {
               const { diagramId } = useParams();
-              return <Component defaultIndexRoute={`ai-diagram/${diagramId}`} />;
+              return (
+                <Component defaultIndexRoute={`ai-diagram/${diagramId}`} />
+              );
             },
           };
         },
@@ -229,7 +231,27 @@ export const topLevelRoutes = [
           import(/* webpackChunkName: "auth" */ './pages/auth/oauth-login'),
       },
       {
+        path: '/api/oauth/login',
+        lazy: () =>
+          import(/* webpackChunkName: "auth" */ './pages/auth/oauth-login'),
+      },
+      {
+        path: '/api/v1/oauth/login',
+        lazy: () =>
+          import(/* webpackChunkName: "auth" */ './pages/auth/oauth-login'),
+      },
+      {
         path: '/oauth/callback',
+        lazy: () =>
+          import(/* webpackChunkName: "auth" */ './pages/auth/oauth-callback'),
+      },
+      {
+        path: '/api/oauth/callback',
+        lazy: () =>
+          import(/* webpackChunkName: "auth" */ './pages/auth/oauth-callback'),
+      },
+      {
+        path: '/api/v1/oauth/callback',
         lazy: () =>
           import(/* webpackChunkName: "auth" */ './pages/auth/oauth-callback'),
       },
