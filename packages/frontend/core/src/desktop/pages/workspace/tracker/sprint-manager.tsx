@@ -11,6 +11,7 @@ interface SprintManagerProps {
   onSprintUpdated: (sprint: TrackerSprint) => void;
   onSprintCreated: (sprint: TrackerSprint) => void;
   onSelectIssue: (issue: TrackerIssue) => void;
+  onAssignIssueToSprint?: (issueId: string, sprintId: string) => void;
 }
 
 export const SprintManager = ({
@@ -20,6 +21,7 @@ export const SprintManager = ({
   onSprintUpdated,
   onSprintCreated,
   onSelectIssue,
+  onAssignIssueToSprint,
 }: SprintManagerProps) => {
   const [isCreatingSprint, setIsCreatingSprint] = useState(false);
   const [newSprintName, setNewSprintName] = useState('');
@@ -352,6 +354,27 @@ export const SprintManager = ({
                           {issue.estimate} pts
                         </span>
                       )}
+                      {onAssignIssueToSprint && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAssignIssueToSprint(issue.id, '');
+                          }}
+                          title="Move to Backlog"
+                          style={{
+                            background: 'transparent',
+                            border: '1px solid rgba(255,255,255,0.1)',
+                            borderRadius: 4,
+                            padding: '2px 6px',
+                            color: '#a1a1aa',
+                            fontSize: 10,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          To Backlog
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -360,6 +383,154 @@ export const SprintManager = ({
           );
         })}
       </div>
+
+      {/* Product Backlog Section */}
+      {(() => {
+        const backlogIssues = issues.filter(i => !i.sprintId);
+        return (
+          <div
+            className="huly-card"
+            style={{
+              padding: 18,
+              borderRadius: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ fontSize: 18 }}>📦</span>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 15 }}>Product Backlog</div>
+                  <div style={{ fontSize: 12, color: 'var(--affine-text-secondary-color, #a1a1aa)', marginTop: 2 }}>
+                    Unassigned issues ready to be prioritized and planned into active sprints.
+                  </div>
+                </div>
+              </div>
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  padding: '3px 10px',
+                  borderRadius: 12,
+                  background: 'rgba(99, 102, 241, 0.15)',
+                  color: '#818cf8',
+                }}
+              >
+                {backlogIssues.length} issues
+              </span>
+            </div>
+
+            {backlogIssues.length === 0 ? (
+              <div
+                style={{
+                  padding: '24px 16px',
+                  textAlign: 'center',
+                  fontSize: 13,
+                  color: 'var(--affine-text-secondary-color, #a1a1aa)',
+                  background: 'rgba(255, 255, 255, 0.02)',
+                  borderRadius: 8,
+                }}
+              >
+                🎉 Backlog is clear! All issues are currently planned into sprints.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {backlogIssues.map(issue => (
+                  <div
+                    key={issue.id}
+                    onClick={() => onSelectIssue(issue)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '10px 14px',
+                      borderRadius: 8,
+                      background: 'rgba(255, 255, 255, 0.03)',
+                      border: '1px solid rgba(255, 255, 255, 0.06)',
+                      cursor: 'pointer',
+                      fontSize: 13,
+                      transition: 'background 0.15s ease',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--affine-primary-color, #3b82f6)' }}>
+                        {issue.id}
+                      </span>
+                      <span style={{ fontWeight: 600 }}>{issue.title}</span>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          padding: '2px 6px',
+                          borderRadius: 4,
+                          background:
+                            issue.priority === 'urgent'
+                              ? '#ef444422'
+                              : issue.priority === 'high'
+                              ? '#f59e0b22'
+                              : '#3b82f622',
+                          color:
+                            issue.priority === 'urgent'
+                              ? '#ef4444'
+                              : issue.priority === 'high'
+                              ? '#f59e0b'
+                              : '#3b82f6',
+                        }}
+                      >
+                        {issue.priority}
+                      </span>
+
+                      {issue.estimate > 0 && (
+                        <span style={{ fontSize: 11, color: '#a1a1aa' }}>
+                          {issue.estimate} pts
+                        </span>
+                      )}
+
+                      {onAssignIssueToSprint && sprints.length > 0 && (
+                        <select
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              onAssignIssueToSprint(issue.id, e.target.value);
+                            }
+                          }}
+                          defaultValue=""
+                          style={{
+                            padding: '4px 8px',
+                            borderRadius: 6,
+                            background: '#151821',
+                            border: '1px solid rgba(255,255,255,0.12)',
+                            color: '#f8fafc',
+                            fontSize: 11,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <option value="" disabled>
+                            Plan into sprint...
+                          </option>
+                          {sprints
+                            .filter(s => s.status !== 'completed')
+                            .map(s => (
+                              <option key={s.id} value={s.id}>
+                                {s.name} ({s.status})
+                              </option>
+                            ))}
+                        </select>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

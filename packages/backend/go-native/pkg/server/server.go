@@ -3288,6 +3288,38 @@ func (s *Server) ensureChatDefaults(wsID string) {
 				CreatedAt:   time.Now().Add(-30 * time.Minute).UTC().Format(time.RFC3339),
 				UpdatedAt:   time.Now().Add(-30 * time.Minute).UTC().Format(time.RFC3339),
 			},
+			{
+				ID:           "msg-dm-1",
+				WorkspaceID:  wsID,
+				DMID:         "dm-sarah",
+				SenderID:     "user-sarah",
+				SenderName:   "Sarah Chen",
+				SenderAvatar: "",
+				Content:      "Hey Aurobindo! The sprint review slides are ready for your look.",
+				Mentions:     []string{},
+				Attachments:  []ChatAttachment{},
+				Reactions: []ChatReaction{
+					{Emoji: "👍", Users: []string{"Aurobindo Patra"}, Count: 1},
+				},
+				ThreadCount: 0,
+				CreatedAt:   time.Now().Add(-15 * time.Minute).UTC().Format(time.RFC3339),
+				UpdatedAt:   time.Now().Add(-15 * time.Minute).UTC().Format(time.RFC3339),
+			},
+			{
+				ID:           "msg-dm-2",
+				WorkspaceID:  wsID,
+				DMID:         "dm-alex",
+				SenderID:     "user-alex",
+				SenderName:   "Alex Rivera",
+				SenderAvatar: "",
+				Content:      "Merged the Go server native endpoints. WebSockets and Tracker sync are live!",
+				Mentions:     []string{},
+				Attachments:  []ChatAttachment{},
+				Reactions:    []ChatReaction{},
+				ThreadCount: 0,
+				CreatedAt:   time.Now().Add(-45 * time.Minute).UTC().Format(time.RFC3339),
+				UpdatedAt:   time.Now().Add(-45 * time.Minute).UTC().Format(time.RFC3339),
+			},
 		}
 
 		s.chatDMs[wsID] = []DirectMessageConv{
@@ -3362,7 +3394,7 @@ func (s *Server) handleGetChannelMessages(w http.ResponseWriter, r *http.Request
 
 	var rootMessages []ChatMessage
 	for _, m := range allMessages {
-		if m.ChannelID == chanID && m.ParentID == "" {
+		if (m.ChannelID == chanID || m.DMID == chanID) && m.ParentID == "" {
 			rootMessages = append(rootMessages, m)
 		}
 	}
@@ -3409,7 +3441,12 @@ func (s *Server) handlePostChannelMessage(w http.ResponseWriter, r *http.Request
 	now := time.Now().UTC().Format(time.RFC3339)
 	req.ID = fmt.Sprintf("msg-%d", time.Now().UnixNano())
 	req.WorkspaceID = wsID
-	req.ChannelID = chanID
+	if strings.HasPrefix(chanID, "dm-") {
+		req.DMID = chanID
+		req.ChannelID = ""
+	} else {
+		req.ChannelID = chanID
+	}
 	req.SenderID = senderID
 	req.SenderName = senderName
 	req.SenderAvatar = ""
@@ -3427,6 +3464,16 @@ func (s *Server) handlePostChannelMessage(w http.ResponseWriter, r *http.Request
 
 	s.chatStoreMu.Lock()
 	s.ensureChatDefaults(wsID)
+
+	if req.DMID != "" {
+		for i, dm := range s.chatDMs[wsID] {
+			if dm.ID == req.DMID {
+				s.chatDMs[wsID][i].LastMessage = req.Content
+				s.chatDMs[wsID][i].UpdatedAt = now
+				break
+			}
+		}
+	}
 
 	if req.ParentID != "" {
 		// Increment threadCount on parent message

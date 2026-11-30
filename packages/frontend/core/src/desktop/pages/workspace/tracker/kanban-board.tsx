@@ -182,6 +182,24 @@ export const KanbanBoard = ({
                           {issue.estimate}p
                         </span>
                       )}
+                      {issue.totalSpentMinutes && issue.totalSpentMinutes > 0 ? (
+                        <span
+                          style={{
+                            fontSize: 10,
+                            padding: '2px 5px',
+                            borderRadius: 4,
+                            background: 'rgba(16, 185, 129, 0.15)',
+                            color: '#10b981',
+                            fontWeight: 600,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                          }}
+                          title={`Logged work: ${issue.totalSpentMinutes} minutes`}
+                        >
+                          ⏱️ {issue.totalSpentMinutes >= 60 ? `${(issue.totalSpentMinutes / 60).toFixed(1)}h` : `${issue.totalSpentMinutes}m`}
+                        </span>
+                      ) : null}
                     </div>
 
                     <select

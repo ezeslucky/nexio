@@ -49,10 +49,11 @@ export const Component = () => {
     setLoading(false);
   }, [wsId, activeChannelId, activeDMId]);
 
-  // Load messages for current active channel
+  // Load messages for current active channel or DM
   const refreshMessages = useCallback(async () => {
-    if (activeChannelId && !activeDMId) {
-      const msgs = await ChatService.getMessages(wsId, activeChannelId);
+    const targetId = activeDMId || activeChannelId;
+    if (targetId) {
+      const msgs = await ChatService.getMessages(wsId, targetId);
       setMessages(msgs);
     }
   }, [wsId, activeChannelId, activeDMId]);

@@ -148,6 +148,27 @@ export const Component = () => {
     setSelectedIssue(null);
   }, []);
 
+  const handleAssignIssueSprint = useCallback(
+    async (issueId: string, sprintId: string) => {
+      try {
+        const updated = await TrackerApiService.updateIssue(workspaceId, issueId, {
+          sprintId,
+        });
+        setIssues(prev => prev.map(i => (i.id === issueId ? updated : i)));
+        if (selectedIssue && selectedIssue.id === issueId) {
+          setSelectedIssue(updated);
+        }
+        notify.success({
+          title: 'Sprint Updated',
+          message: `${issueId} assigned to ${sprintId ? 'sprint' : 'backlog'}.`,
+        });
+      } catch {
+        notify.error({ title: 'Error', message: 'Failed to assign issue to sprint.' });
+      }
+    },
+    [workspaceId, selectedIssue]
+  );
+
   return (
     <>
       <ViewHeader>
@@ -467,6 +488,7 @@ export const Component = () => {
               onSprintUpdated={s => setSprints(prev => prev.map(x => (x.id === s.id ? s : x)))}
               onSprintCreated={s => setSprints(prev => [...prev, s])}
               onSelectIssue={setSelectedIssue}
+              onAssignIssueToSprint={handleAssignIssueSprint}
             />
           )}
 

@@ -136,8 +136,6 @@ export const ModuleSwitcher = memo(() => {
     [workbench]
   );
 
-  const isActivityActive = currentPath === '/activity';
-
   return (
     <>
       <div className={switcherContainer} role="tablist" aria-label="Workspace Modules">
@@ -197,22 +195,6 @@ export const ModuleSwitcher = memo(() => {
               <path d="M13.73 21a2 2 0 0 1-3.46 0" />
             </svg>
             {unreadCount > 0 && <span className={badge} />}
-          </button>
-        </Tooltip>
-
-        {/* Activity Feed Button */}
-        <Tooltip content="Activity Feed" side="bottom">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={isActivityActive}
-            className={clsx(switcherItem, isActivityActive && switcherItemActive)}
-            onClick={() => handleNavigate('/activity')}
-            data-testid="cross-feature-activity-button"
-          >
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-            </svg>
           </button>
         </Tooltip>
       </div>
