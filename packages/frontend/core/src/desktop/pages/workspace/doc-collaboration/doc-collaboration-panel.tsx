@@ -37,16 +37,20 @@ export const DocCollaborationPanel = ({
 
   useEffect(() => {
     if (isOpen) {
-      loadData();
+      loadData().catch(console.error);
     }
   }, [isOpen, loadData]);
 
   const handleLinkIssue = async () => {
     const issueId = prompt('Enter Tracker Issue ID (e.g. NEX-103):');
     if (!issueId) return;
-    const ok = await DocCollabService.linkIssue(workspaceId, docId, issueId.trim().toUpperCase());
+    const ok = await DocCollabService.linkIssue(
+      workspaceId,
+      docId,
+      issueId.trim().toUpperCase()
+    );
     if (ok) {
-      loadData();
+      loadData().catch(console.error);
     }
   };
 
@@ -60,26 +64,43 @@ export const DocCollaborationPanel = ({
   const handleCreateSnapshot = async () => {
     const title = prompt('Snapshot Title / Description:', 'Milestone Revision');
     if (!title) return;
-    const summary = prompt('Snapshot Summary:', 'Manual save point created in collaboration panel');
-    const created = await DocCollabService.createVersion(workspaceId, docId, title, summary || '');
+    const summary = prompt(
+      'Snapshot Summary:',
+      'Manual save point created in collaboration panel'
+    );
+    const created = await DocCollabService.createVersion(
+      workspaceId,
+      docId,
+      title,
+      summary || ''
+    );
     if (created) {
       setVersions(prev => [created, ...prev]);
     }
   };
 
   const handleRestore = async (versionId: string) => {
-    if (!confirm('Are you sure you want to restore this version snapshot?')) return;
-    const ok = await DocCollabService.restoreVersion(workspaceId, docId, versionId);
+    if (!confirm('Are you sure you want to restore this version snapshot?'))
+      return;
+    const ok = await DocCollabService.restoreVersion(
+      workspaceId,
+      docId,
+      versionId
+    );
     if (ok) {
       alert('Version restored successfully!');
-      loadData();
+      loadData().catch(console.error);
     }
   };
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCommentText.trim()) return;
-    const created = await DocCollabService.createComment(workspaceId, docId, newCommentText.trim());
+    const created = await DocCollabService.createComment(
+      workspaceId,
+      docId,
+      newCommentText.trim()
+    );
     if (created) {
       setComments(prev => [...prev, created]);
       setNewCommentText('');
@@ -89,7 +110,12 @@ export const DocCollaborationPanel = ({
   const handleAddReply = async (commentId: string) => {
     const text = replyTextMap[commentId];
     if (!text || !text.trim()) return;
-    const updated = await DocCollabService.replyComment(workspaceId, docId, commentId, text.trim());
+    const updated = await DocCollabService.replyComment(
+      workspaceId,
+      docId,
+      commentId,
+      text.trim()
+    );
     if (updated) {
       setComments(prev => prev.map(c => (c.id === commentId ? updated : c)));
       setReplyTextMap(prev => ({ ...prev, [commentId]: '' }));
@@ -97,7 +123,11 @@ export const DocCollaborationPanel = ({
   };
 
   const handleToggleResolve = async (commentId: string) => {
-    const updated = await DocCollabService.resolveComment(workspaceId, docId, commentId);
+    const updated = await DocCollabService.resolveComment(
+      workspaceId,
+      docId,
+      commentId
+    );
     if (updated) {
       setComments(prev => prev.map(c => (c.id === commentId ? updated : c)));
     }
@@ -111,7 +141,8 @@ export const DocCollaborationPanel = ({
         width: 360,
         height: '100%',
         backgroundColor: 'var(--affine-background-primary-color, #18181b)',
-        borderLeft: '1px solid var(--affine-border-color, rgba(255,255,255,0.08))',
+        borderLeft:
+          '1px solid var(--affine-border-color, rgba(255,255,255,0.08))',
         display: 'flex',
         flexDirection: 'column',
         zIndex: 40,
@@ -125,7 +156,8 @@ export const DocCollaborationPanel = ({
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '14px 18px',
-          borderBottom: '1px solid var(--affine-border-color, rgba(255,255,255,0.08))',
+          borderBottom:
+            '1px solid var(--affine-border-color, rgba(255,255,255,0.08))',
         }}
       >
         <span style={{ fontSize: 14, fontWeight: 700, color: '#ffffff' }}>
@@ -149,7 +181,8 @@ export const DocCollaborationPanel = ({
       <div
         style={{
           display: 'flex',
-          borderBottom: '1px solid var(--affine-border-color, rgba(255,255,255,0.08))',
+          borderBottom:
+            '1px solid var(--affine-border-color, rgba(255,255,255,0.08))',
           backgroundColor: 'rgba(255,255,255,0.02)',
         }}
       >
@@ -176,7 +209,8 @@ export const DocCollaborationPanel = ({
             padding: '10px 0',
             background: 'none',
             border: 'none',
-            borderBottom: activeTab === 'versions' ? '2px solid #3b82f6' : 'none',
+            borderBottom:
+              activeTab === 'versions' ? '2px solid #3b82f6' : 'none',
             color: activeTab === 'versions' ? '#60a5fa' : '#a1a1aa',
             fontSize: 12,
             fontWeight: 600,
@@ -192,7 +226,8 @@ export const DocCollaborationPanel = ({
             padding: '10px 0',
             background: 'none',
             border: 'none',
-            borderBottom: activeTab === 'comments' ? '2px solid #3b82f6' : 'none',
+            borderBottom:
+              activeTab === 'comments' ? '2px solid #3b82f6' : 'none',
             color: activeTab === 'comments' ? '#60a5fa' : '#a1a1aa',
             fontSize: 12,
             fontWeight: 600,
@@ -208,12 +243,20 @@ export const DocCollaborationPanel = ({
         {/* Linked Issues Tab */}
         {activeTab === 'issues' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
               <span style={{ fontSize: 12, fontWeight: 600, color: '#a1a1aa' }}>
                 LINKED TRACKER ISSUES
               </span>
               <button
-                onClick={handleLinkIssue}
+                onClick={() => {
+                  handleLinkIssue().catch(console.error);
+                }}
                 style={{
                   background: 'none',
                   border: 'none',
@@ -228,8 +271,16 @@ export const DocCollaborationPanel = ({
             </div>
 
             {linkedIssues.length === 0 ? (
-              <div style={{ color: '#71717a', fontSize: 13, textAlign: 'center', marginTop: 24 }}>
-                No Tracker issues linked to this document yet. Click + Link Issue to connect tasks.
+              <div
+                style={{
+                  color: '#71717a',
+                  fontSize: 13,
+                  textAlign: 'center',
+                  marginTop: 24,
+                }}
+              >
+                No Tracker issues linked to this document yet. Click + Link
+                Issue to connect tasks.
               </div>
             ) : (
               linkedIssues.map(iss => (
@@ -245,12 +296,26 @@ export const DocCollaborationPanel = ({
                     gap: 6,
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#60a5fa' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: '#60a5fa',
+                      }}
+                    >
                       {iss.issueId}
                     </span>
                     <button
-                      onClick={() => handleUnlinkIssue(iss.issueId)}
+                      onClick={() => {
+                        handleUnlinkIssue(iss.issueId).catch(console.error);
+                      }}
                       title="Unlink issue"
                       style={{
                         background: 'none',
@@ -263,10 +328,19 @@ export const DocCollaborationPanel = ({
                       ✕
                     </button>
                   </div>
-                  <div style={{ fontSize: 13, color: '#f4f4f5', fontWeight: 500 }}>
+                  <div
+                    style={{ fontSize: 13, color: '#f4f4f5', fontWeight: 500 }}
+                  >
                     {iss.title}
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      marginTop: 4,
+                    }}
+                  >
                     <span
                       style={{
                         fontSize: 11,
@@ -291,12 +365,20 @@ export const DocCollaborationPanel = ({
         {/* Version History Tab */}
         {activeTab === 'versions' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
               <span style={{ fontSize: 12, fontWeight: 600, color: '#a1a1aa' }}>
                 REVISION TIMELINE
               </span>
               <button
-                onClick={handleCreateSnapshot}
+                onClick={() => {
+                  handleCreateSnapshot().catch(console.error);
+                }}
                 style={{
                   background: 'none',
                   border: 'none',
@@ -320,12 +402,23 @@ export const DocCollaborationPanel = ({
                   padding: 12,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#ffffff' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: 4,
+                  }}
+                >
+                  <span
+                    style={{ fontSize: 12, fontWeight: 700, color: '#ffffff' }}
+                  >
                     Version {ver.versionNumber}: {ver.title}
                   </span>
                   <button
-                    onClick={() => handleRestore(ver.id)}
+                    onClick={() => {
+                      handleRestore(ver.id).catch(console.error);
+                    }}
                     style={{
                       background: 'rgba(59, 130, 246, 0.15)',
                       border: '1px solid rgba(59, 130, 246, 0.3)',
@@ -340,13 +433,28 @@ export const DocCollaborationPanel = ({
                     Restore
                   </button>
                 </div>
-                <div style={{ fontSize: 12, color: '#a1a1aa', marginBottom: 6 }}>
+                <div
+                  style={{ fontSize: 12, color: '#a1a1aa', marginBottom: 6 }}
+                >
                   {ver.summary}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, color: '#71717a' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    fontSize: 11,
+                    color: '#71717a',
+                  }}
+                >
                   <span>By {ver.author}</span>
                   <span>•</span>
-                  <span>{new Date(ver.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span>
+                    {new Date(ver.createdAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
                   <span>•</span>
                   <span>{(ver.size / 1024).toFixed(1)} KB</span>
                 </div>
@@ -359,7 +467,11 @@ export const DocCollaborationPanel = ({
         {activeTab === 'comments' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {/* New Comment Input */}
-            <form onSubmit={handleAddComment}>
+            <form
+              onSubmit={e => {
+                handleAddComment(e).catch(console.error);
+              }}
+            >
               <textarea
                 rows={2}
                 value={newCommentText}
@@ -378,7 +490,13 @@ export const DocCollaborationPanel = ({
                   boxSizing: 'border-box',
                 }}
               />
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  marginTop: 6,
+                }}
+              >
                 <button
                   type="submit"
                   disabled={!newCommentText.trim()}
@@ -410,12 +528,23 @@ export const DocCollaborationPanel = ({
                   opacity: comm.resolved ? 0.6 : 1,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: '#f4f4f5' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: 6,
+                  }}
+                >
+                  <span
+                    style={{ fontSize: 12, fontWeight: 600, color: '#f4f4f5' }}
+                  >
                     {comm.author}
                   </span>
                   <button
-                    onClick={() => handleToggleResolve(comm.id)}
+                    onClick={() => {
+                      handleToggleResolve(comm.id).catch(console.error);
+                    }}
                     style={{
                       background: 'none',
                       border: 'none',
@@ -427,7 +556,9 @@ export const DocCollaborationPanel = ({
                     {comm.resolved ? '✓ Resolved' : 'Mark Resolved'}
                   </button>
                 </div>
-                <div style={{ fontSize: 13, color: '#e4e4e7', marginBottom: 8 }}>
+                <div
+                  style={{ fontSize: 13, color: '#e4e4e7', marginBottom: 8 }}
+                >
                   {comm.content}
                 </div>
 
@@ -445,7 +576,9 @@ export const DocCollaborationPanel = ({
                   >
                     {comm.replies.map(rep => (
                       <div key={rep.id} style={{ fontSize: 12 }}>
-                        <span style={{ fontWeight: 600, color: '#a1a1aa' }}>{rep.author}: </span>
+                        <span style={{ fontWeight: 600, color: '#a1a1aa' }}>
+                          {rep.author}:{' '}
+                        </span>
                         <span style={{ color: '#e4e4e7' }}>{rep.content}</span>
                       </div>
                     ))}
@@ -457,7 +590,12 @@ export const DocCollaborationPanel = ({
                   <input
                     type="text"
                     value={replyTextMap[comm.id] || ''}
-                    onChange={e => setReplyTextMap({ ...replyTextMap, [comm.id]: e.target.value })}
+                    onChange={e =>
+                      setReplyTextMap({
+                        ...replyTextMap,
+                        [comm.id]: e.target.value,
+                      })
+                    }
                     placeholder="Reply..."
                     style={{
                       flex: 1,
@@ -471,7 +609,9 @@ export const DocCollaborationPanel = ({
                     }}
                   />
                   <button
-                    onClick={() => handleAddReply(comm.id)}
+                    onClick={() => {
+                      handleAddReply(comm.id).catch(console.error);
+                    }}
                     style={{
                       padding: '4px 8px',
                       backgroundColor: '#27272a',

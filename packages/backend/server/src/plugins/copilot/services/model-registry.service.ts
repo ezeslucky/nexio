@@ -39,7 +39,8 @@ export const DEFAULT_MODEL_REGISTRY: AIModelMeta[] = [
     cost: '$$$',
     contextWindow: 128000,
     creditMultiplier: 5,
-    description: 'Flagship omni model for complex reasoning, multi-step code, and analysis.',
+    description:
+      'Flagship omni model for complex reasoning, multi-step code, and analysis.',
   },
   {
     id: 'gpt-4o-mini',
@@ -50,7 +51,8 @@ export const DEFAULT_MODEL_REGISTRY: AIModelMeta[] = [
     cost: '$',
     contextWindow: 128000,
     creditMultiplier: 1,
-    description: 'Ultra-fast, cost-effective model for summaries, translations, and everyday tasks.',
+    description:
+      'Ultra-fast, cost-effective model for summaries, translations, and everyday tasks.',
   },
   {
     id: 'claude-3-5-sonnet',
@@ -61,7 +63,8 @@ export const DEFAULT_MODEL_REGISTRY: AIModelMeta[] = [
     cost: '$$$',
     contextWindow: 200000,
     creditMultiplier: 5,
-    description: 'State-of-the-art reasoning, deep coding, and nuanced writing.',
+    description:
+      'State-of-the-art reasoning, deep coding, and nuanced writing.',
   },
   {
     id: 'claude-3-5-haiku',
@@ -72,7 +75,8 @@ export const DEFAULT_MODEL_REGISTRY: AIModelMeta[] = [
     cost: '$',
     contextWindow: 200000,
     creditMultiplier: 1,
-    description: 'Blazing fast model for quick edits and lightweight processing.',
+    description:
+      'Blazing fast model for quick edits and lightweight processing.',
   },
   {
     id: 'gemini-1.5-pro',
@@ -83,7 +87,8 @@ export const DEFAULT_MODEL_REGISTRY: AIModelMeta[] = [
     cost: '$$',
     contextWindow: 1000000,
     creditMultiplier: 3,
-    description: '1M token context window for large documents and multi-file analysis.',
+    description:
+      '1M token context window for large documents and multi-file analysis.',
   },
   {
     id: 'gemini-1.5-flash',
@@ -100,7 +105,7 @@ export const DEFAULT_MODEL_REGISTRY: AIModelMeta[] = [
 
 @Injectable()
 export class ModelRegistryService {
-  private registry: Map<string, AIModelMeta> = new Map();
+  private readonly registry: Map<string, AIModelMeta> = new Map();
 
   constructor() {
     for (const m of DEFAULT_MODEL_REGISTRY) {
@@ -120,4 +125,3 @@ export class ModelRegistryService {
     return this.registry.get('auto') ?? DEFAULT_MODEL_REGISTRY[0];
   }
 }
-

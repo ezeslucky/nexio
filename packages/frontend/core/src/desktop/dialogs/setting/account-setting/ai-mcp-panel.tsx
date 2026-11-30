@@ -34,8 +34,12 @@ export interface PendingConfirmation {
 export const AIMcpPanel = () => {
   const [activeTab, setActiveTab] = useState<'server' | 'client'>('server');
   const [connections, setConnections] = useState<McpConnection[]>([]);
-  const [externalServers, setExternalServers] = useState<ExternalMcpServer[]>([]);
-  const [pendingConfirmations, setPendingConfirmations] = useState<PendingConfirmation[]>([]);
+  const [externalServers, setExternalServers] = useState<ExternalMcpServer[]>(
+    []
+  );
+  const [pendingConfirmations, setPendingConfirmations] = useState<
+    PendingConfirmation[]
+  >([]);
 
   // Token creation state
   const [showTokenModal, setShowTokenModal] = useState(false);
@@ -125,9 +129,9 @@ export const AIMcpPanel = () => {
   }, []);
 
   useEffect(() => {
-    fetchConnections();
-    fetchExternalServers();
-    fetchPendingConfirmations();
+    fetchConnections().catch(console.error);
+    fetchExternalServers().catch(console.error);
+    fetchPendingConfirmations().catch(console.error);
   }, [fetchConnections, fetchExternalServers, fetchPendingConfirmations]);
 
   const handleCreateToken = async () => {
@@ -141,7 +145,7 @@ export const AIMcpPanel = () => {
       if (res.ok) {
         const data = await res.json();
         setCreatedRawToken(data.rawToken);
-        fetchConnections();
+        fetchConnections().catch(console.error);
       }
     } catch {
       // Mock creation
@@ -177,7 +181,7 @@ export const AIMcpPanel = () => {
         setShowConnectModal(false);
         setServerName('');
         setServerUrl('');
-        fetchExternalServers();
+        fetchExternalServers().catch(console.error);
       }
     } catch {
       setShowConnectModal(false);
@@ -198,12 +202,29 @@ export const AIMcpPanel = () => {
   };
 
   return (
-    <div style={{ marginTop: '24px', padding: '20px', border: '1px solid #333', borderRadius: '8px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+    <div
+      style={{
+        marginTop: '24px',
+        padding: '20px',
+        border: '1px solid #333',
+        borderRadius: '8px',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '16px',
+        }}
+      >
         <div>
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600 }}>Model Context Protocol (MCP)</h3>
+          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600 }}>
+            Model Context Protocol (MCP)
+          </h3>
           <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#888' }}>
-            Expose Nexio workspace to external tools & connect agents to external MCP servers.
+            Expose Nexio workspace to external tools & connect agents to
+            external MCP servers.
           </p>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
@@ -240,18 +261,22 @@ export const AIMcpPanel = () => {
 
       {activeTab === 'server' && (
         <div>
-          <div style={{
-            padding: '12px 16px',
-            backgroundColor: '#1b1b22',
-            borderRadius: '6px',
-            marginBottom: '16px',
-            border: '1px solid #282832',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}>
+          <div
+            style={{
+              padding: '12px 16px',
+              backgroundColor: '#1b1b22',
+              borderRadius: '6px',
+              marginBottom: '16px',
+              border: '1px solid #282832',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
             <div>
-              <div style={{ fontSize: '12px', color: '#888' }}>Nexio Server JSON-RPC Endpoint:</div>
+              <div style={{ fontSize: '12px', color: '#888' }}>
+                Nexio Server JSON-RPC Endpoint:
+              </div>
               <code style={{ fontSize: '13px', color: '#4ade80' }}>
                 http://localhost:3010/api/copilot/mcp/rpc
               </code>
@@ -268,9 +293,18 @@ export const AIMcpPanel = () => {
           </div>
 
           <div style={{ marginBottom: '16px' }}>
-            <h4 style={{ margin: '0 0 8px', fontSize: '13px', color: '#ccc' }}>Exposed MCP Tools:</h4>
+            <h4 style={{ margin: '0 0 8px', fontSize: '13px', color: '#ccc' }}>
+              Exposed MCP Tools:
+            </h4>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-              {['nexio_list_docs', 'nexio_read_doc', 'nexio_search_docs', 'nexio_create_doc', 'nexio_update_doc', 'nexio_list_databases'].map(tool => (
+              {[
+                'nexio_list_docs',
+                'nexio_read_doc',
+                'nexio_search_docs',
+                'nexio_create_doc',
+                'nexio_update_doc',
+                'nexio_list_databases',
+              ].map(tool => (
                 <span
                   key={tool}
                   style={{
@@ -289,8 +323,17 @@ export const AIMcpPanel = () => {
             </div>
           </div>
 
-          <h4 style={{ margin: '16px 0 8px', fontSize: '13px', color: '#ccc' }}>Connected Clients & Audit:</h4>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
+          <h4 style={{ margin: '16px 0 8px', fontSize: '13px', color: '#ccc' }}>
+            Connected Clients & Audit:
+          </h4>
+          <table
+            style={{
+              width: '100%',
+              borderCollapse: 'collapse',
+              fontSize: '12px',
+              textAlign: 'left',
+            }}
+          >
             <thead>
               <tr style={{ borderBottom: '1px solid #333', color: '#888' }}>
                 <th style={{ padding: '8px 4px' }}>Client</th>
@@ -298,35 +341,57 @@ export const AIMcpPanel = () => {
                 <th style={{ padding: '8px 4px' }}>Permissions</th>
                 <th style={{ padding: '8px 4px' }}>Last Used</th>
                 <th style={{ padding: '8px 4px' }}>Status</th>
-                <th style={{ padding: '8px 4px', textAlign: 'right' }}>Action</th>
+                <th style={{ padding: '8px 4px', textAlign: 'right' }}>
+                  Action
+                </th>
               </tr>
             </thead>
             <tbody>
               {connections.map(c => (
                 <tr key={c.id} style={{ borderBottom: '1px solid #222' }}>
-                  <td style={{ padding: '8px 4px', fontWeight: 500 }}>{c.clientName}</td>
-                  <td style={{ padding: '8px 4px', fontFamily: 'monospace', color: '#888' }}>{c.tokenMask}</td>
+                  <td style={{ padding: '8px 4px', fontWeight: 500 }}>
+                    {c.clientName}
+                  </td>
+                  <td
+                    style={{
+                      padding: '8px 4px',
+                      fontFamily: 'monospace',
+                      color: '#888',
+                    }}
+                  >
+                    {c.tokenMask}
+                  </td>
                   <td style={{ padding: '8px 4px' }}>
-                    {Array.isArray(c.permissions) ? c.permissions.join(', ') : 'all'}
+                    {Array.isArray(c.permissions)
+                      ? c.permissions.join(', ')
+                      : 'all'}
                   </td>
                   <td style={{ padding: '8px 4px', color: '#777' }}>
-                    {c.lastUsedAt ? new Date(c.lastUsedAt).toLocaleDateString() : 'Never'}
+                    {c.lastUsedAt
+                      ? new Date(c.lastUsedAt).toLocaleDateString()
+                      : 'Never'}
                   </td>
                   <td style={{ padding: '8px 4px' }}>
-                    <span style={{
-                      padding: '2px 6px',
-                      borderRadius: '4px',
-                      fontSize: '10px',
-                      backgroundColor: c.isRevoked ? '#ef444422' : '#22c55e22',
-                      color: c.isRevoked ? '#ef4444' : '#22c55e',
-                    }}>
+                    <span
+                      style={{
+                        padding: '2px 6px',
+                        borderRadius: '4px',
+                        fontSize: '10px',
+                        backgroundColor: c.isRevoked
+                          ? '#ef444422'
+                          : '#22c55e22',
+                        color: c.isRevoked ? '#ef4444' : '#22c55e',
+                      }}
+                    >
                       {c.isRevoked ? 'Revoked' : 'Active'}
                     </span>
                   </td>
                   <td style={{ padding: '8px 4px', textAlign: 'right' }}>
                     {!c.isRevoked && (
                       <button
-                        onClick={() => handleRevoke(c.id)}
+                        onClick={() => {
+                          handleRevoke(c.id).catch(console.error);
+                        }}
                         style={{
                           background: 'none',
                           border: '1px solid #ef444466',
@@ -350,9 +415,17 @@ export const AIMcpPanel = () => {
 
       {activeTab === 'client' && (
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '16px',
+            }}
+          >
             <span style={{ fontSize: '13px', color: '#888' }}>
-              Connected MCP Servers for Agents (Actions guarded with confirmation)
+              Connected MCP Servers for Agents (Actions guarded with
+              confirmation)
             </span>
             <Button onClick={() => setShowConnectModal(true)}>
               + Connect Server
@@ -361,14 +434,22 @@ export const AIMcpPanel = () => {
 
           {/* Pending Confirmations Queue */}
           {pendingConfirmations.length > 0 && (
-            <div style={{
-              marginBottom: '20px',
-              padding: '14px',
-              borderRadius: '6px',
-              backgroundColor: '#451a0333',
-              border: '1px solid #f59e0b66',
-            }}>
-              <h4 style={{ margin: '0 0 10px', fontSize: '13px', color: '#fbbf24' }}>
+            <div
+              style={{
+                marginBottom: '20px',
+                padding: '14px',
+                borderRadius: '6px',
+                backgroundColor: '#451a0333',
+                border: '1px solid #f59e0b66',
+              }}
+            >
+              <h4
+                style={{
+                  margin: '0 0 10px',
+                  fontSize: '13px',
+                  color: '#fbbf24',
+                }}
+              >
                 Pending MCP Tool Confirmations ({pendingConfirmations.length})
               </h4>
               {pendingConfirmations.map(conf => (
@@ -385,16 +466,32 @@ export const AIMcpPanel = () => {
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: '13px', fontWeight: 600, color: '#fef3c7' }}>
+                    <div
+                      style={{
+                        fontSize: '13px',
+                        fontWeight: 600,
+                        color: '#fef3c7',
+                      }}
+                    >
                       Tool: {conf.toolName} ({conf.serverName})
                     </div>
-                    <div style={{ fontSize: '12px', color: '#a8a29e', margin: '4px 0' }}>
+                    <div
+                      style={{
+                        fontSize: '12px',
+                        color: '#a8a29e',
+                        margin: '4px 0',
+                      }}
+                    >
                       {conf.summary}
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <button
-                      onClick={() => handleRespondConfirmation(conf.id, false)}
+                      onClick={() => {
+                        handleRespondConfirmation(conf.id, false).catch(
+                          console.error
+                        );
+                      }}
                       style={{
                         padding: '4px 10px',
                         borderRadius: '4px',
@@ -408,7 +505,11 @@ export const AIMcpPanel = () => {
                       Reject
                     </button>
                     <button
-                      onClick={() => handleRespondConfirmation(conf.id, true)}
+                      onClick={() => {
+                        handleRespondConfirmation(conf.id, true).catch(
+                          console.error
+                        );
+                      }}
                       style={{
                         padding: '4px 12px',
                         borderRadius: '4px',
@@ -428,7 +529,13 @@ export const AIMcpPanel = () => {
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+              gap: '12px',
+            }}
+          >
             {externalServers.map(server => (
               <div
                 key={server.id}
@@ -439,23 +546,48 @@ export const AIMcpPanel = () => {
                   border: '1px solid #2d2d35',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <span style={{ fontWeight: 600, fontSize: '14px' }}>{server.name}</span>
-                  <span style={{
-                    fontSize: '10px',
-                    padding: '2px 6px',
-                    borderRadius: '4px',
-                    backgroundColor: '#3b82f622',
-                    color: '#60a5fa',
-                  }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '6px',
+                  }}
+                >
+                  <span style={{ fontWeight: 600, fontSize: '14px' }}>
+                    {server.name}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      padding: '2px 6px',
+                      borderRadius: '4px',
+                      backgroundColor: '#3b82f622',
+                      color: '#60a5fa',
+                    }}
+                  >
                     {server.transportType.toUpperCase()}
                   </span>
                 </div>
-                <div style={{ fontSize: '12px', color: '#888', wordBreak: 'break-all', marginBottom: '8px' }}>
+                <div
+                  style={{
+                    fontSize: '12px',
+                    color: '#888',
+                    wordBreak: 'break-all',
+                    marginBottom: '8px',
+                  }}
+                >
                   {server.url}
                 </div>
-                <div style={{ fontSize: '11px', color: server.requireConfirmation ? '#f59e0b' : '#22c55e' }}>
-                  {server.requireConfirmation ? '🔒 Human confirmation required' : '⚡ Direct execution'}
+                <div
+                  style={{
+                    fontSize: '11px',
+                    color: server.requireConfirmation ? '#f59e0b' : '#22c55e',
+                  }}
+                >
+                  {server.requireConfirmation
+                    ? '🔒 Human confirmation required'
+                    : '⚡ Direct execution'}
                 </div>
               </div>
             ))}
@@ -465,31 +597,44 @@ export const AIMcpPanel = () => {
 
       {/* Generate Token Modal */}
       {showTokenModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.7)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000,
-        }}>
-          <div style={{
-            backgroundColor: '#1f1f23',
-            padding: '24px',
-            borderRadius: '8px',
-            width: '480px',
-            border: '1px solid #333',
-          }}>
-            <h3 style={{ margin: '0 0 12px', fontSize: '16px' }}>Generate MCP Connection Token</h3>
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0,0,0,0.7)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: '#1f1f23',
+              padding: '24px',
+              borderRadius: '8px',
+              width: '480px',
+              border: '1px solid #333',
+            }}
+          >
+            <h3 style={{ margin: '0 0 12px', fontSize: '16px' }}>
+              Generate MCP Connection Token
+            </h3>
 
             {!createdRawToken ? (
               <>
-                <p style={{ margin: '0 0 16px', fontSize: '12px', color: '#888' }}>
-                  Enter the name of the external agent client (e.g., Claude Desktop, Cursor IDE).
+                <p
+                  style={{
+                    margin: '0 0 16px',
+                    fontSize: '12px',
+                    color: '#888',
+                  }}
+                >
+                  Enter the name of the external agent client (e.g., Claude
+                  Desktop, Cursor IDE).
                 </p>
                 <input
                   type="text"
@@ -506,13 +651,21 @@ export const AIMcpPanel = () => {
                     marginBottom: '16px',
                   }}
                 />
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'flex-end',
+                    gap: '8px',
+                  }}
+                >
                   <Button onClick={() => setShowTokenModal(false)}>
                     Cancel
                   </Button>
                   <button
                     disabled={!newClientName.trim()}
-                    onClick={handleCreateToken}
+                    onClick={() => {
+                      handleCreateToken().catch(console.error);
+                    }}
                     style={{
                       backgroundColor: '#ff6b4a',
                       color: '#fff',
@@ -528,26 +681,32 @@ export const AIMcpPanel = () => {
               </>
             ) : (
               <>
-                <p style={{ margin: '0 0 8px', fontSize: '12px', color: '#ef4444' }}>
+                <p
+                  style={{
+                    margin: '0 0 8px',
+                    fontSize: '12px',
+                    color: '#ef4444',
+                  }}
+                >
                   Save this bearer token now. It will never be shown again!
                 </p>
-                <div style={{
-                  backgroundColor: '#141416',
-                  padding: '10px',
-                  borderRadius: '6px',
-                  border: '1px solid #444',
-                  fontFamily: 'monospace',
-                  fontSize: '12px',
-                  wordBreak: 'break-all',
-                  color: '#4ade80',
-                  marginBottom: '16px',
-                }}>
+                <div
+                  style={{
+                    backgroundColor: '#141416',
+                    padding: '10px',
+                    borderRadius: '6px',
+                    border: '1px solid #444',
+                    fontFamily: 'monospace',
+                    fontSize: '12px',
+                    wordBreak: 'break-all',
+                    color: '#4ade80',
+                    marginBottom: '16px',
+                  }}
+                >
                   {createdRawToken}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <Button onClick={() => setShowTokenModal(false)}>
-                    Done
-                  </Button>
+                  <Button onClick={() => setShowTokenModal(false)}>Done</Button>
                 </div>
               </>
             )}
@@ -557,29 +716,42 @@ export const AIMcpPanel = () => {
 
       {/* Connect External Server Modal */}
       {showConnectModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.7)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000,
-        }}>
-          <div style={{
-            backgroundColor: '#1f1f23',
-            padding: '24px',
-            borderRadius: '8px',
-            width: '480px',
-            border: '1px solid #333',
-          }}>
-            <h3 style={{ margin: '0 0 16px', fontSize: '16px' }}>Connect External MCP Server</h3>
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0,0,0,0.7)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: '#1f1f23',
+              padding: '24px',
+              borderRadius: '8px',
+              width: '480px',
+              border: '1px solid #333',
+            }}
+          >
+            <h3 style={{ margin: '0 0 16px', fontSize: '16px' }}>
+              Connect External MCP Server
+            </h3>
 
             <div style={{ marginBottom: '12px' }}>
-              <label style={{ fontSize: '12px', color: '#aaa', display: 'block', marginBottom: '4px' }}>
+              <label
+                style={{
+                  fontSize: '12px',
+                  color: '#aaa',
+                  display: 'block',
+                  marginBottom: '4px',
+                }}
+              >
                 Server Name
               </label>
               <input
@@ -599,7 +771,14 @@ export const AIMcpPanel = () => {
             </div>
 
             <div style={{ marginBottom: '16px' }}>
-              <label style={{ fontSize: '12px', color: '#aaa', display: 'block', marginBottom: '4px' }}>
+              <label
+                style={{
+                  fontSize: '12px',
+                  color: '#aaa',
+                  display: 'block',
+                  marginBottom: '4px',
+                }}
+              >
                 Server URL (SSE / HTTP)
               </label>
               <input
@@ -618,25 +797,41 @@ export const AIMcpPanel = () => {
               />
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '20px' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                marginBottom: '20px',
+              }}
+            >
               <input
                 type="checkbox"
                 id="reqConfCheck"
                 checked={requireConfirmation}
                 onChange={e => setRequireConfirmation(e.target.checked)}
               />
-              <label htmlFor="reqConfCheck" style={{ fontSize: '12px', color: '#aaa' }}>
+              <label
+                htmlFor="reqConfCheck"
+                style={{ fontSize: '12px', color: '#aaa' }}
+              >
                 Require human confirmation before agent executes tool
               </label>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <Button onClick={() => setShowConnectModal(false)}>
-                Cancel
-              </Button>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '8px',
+              }}
+            >
+              <Button onClick={() => setShowConnectModal(false)}>Cancel</Button>
               <button
                 disabled={!serverName.trim() || !serverUrl.trim()}
-                onClick={handleRegisterExternal}
+                onClick={() => {
+                  handleRegisterExternal().catch(console.error);
+                }}
                 style={{
                   backgroundColor: '#ff6b4a',
                   color: '#fff',

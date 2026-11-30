@@ -17,14 +17,14 @@ export interface EngineStats {
 }
 
 export class DualEngineRouter {
-  private goStats: EngineStats = {
+  private readonly goStats: EngineStats = {
     status: 'healthy',
     consecutiveFailures: 0,
     totalCalls: 0,
     totalFailovers: 0,
   };
 
-  private rustStats: EngineStats = {
+  private readonly rustStats: EngineStats = {
     status: 'healthy',
     consecutiveFailures: 0,
     totalCalls: 0,
@@ -35,7 +35,7 @@ export class DualEngineRouter {
   private readonly cooldownPeriodMs = 15_000; // 15 seconds to try recovering
   private readonly defaultLatencyTimeoutMs = 600; // If slower than 600ms, shift to other engine
 
-  constructor(private preferredPrimary: EngineType = 'go') {}
+  constructor(private readonly preferredPrimary: EngineType = 'go') {}
 
   public getStats() {
     return {
@@ -105,7 +105,10 @@ export class DualEngineRouter {
     });
 
     try {
-      const result = await Promise.race([Promise.resolve(fn()), timeoutPromise]);
+      const result = await Promise.race([
+        Promise.resolve(fn()),
+        timeoutPromise,
+      ]);
       if (timer) clearTimeout(timer);
       return result;
     } catch (err) {
@@ -130,11 +133,18 @@ export class DualEngineRouter {
     const secondaryFn = primary === 'go' ? runRust : runGo;
 
     try {
-      const result = await this.executeWithTimeout(primaryFn, latencyTimeoutMs, primary);
+      const result = await this.executeWithTimeout(
+        primaryFn,
+        latencyTimeoutMs,
+        primary
+      );
       this.recordSuccess(primary);
       return result;
     } catch (primaryError) {
-      this.recordFailure(primary, (primaryError as Error)?.message || 'Unknown error');
+      this.recordFailure(
+        primary,
+        (primaryError as Error)?.message || 'Unknown error'
+      );
 
       const primaryStats = primary === 'go' ? this.goStats : this.rustStats;
       primaryStats.totalFailovers++;
@@ -145,11 +155,18 @@ export class DualEngineRouter {
 
       try {
         // Execute secondary engine (fallback)
-        const fallbackResult = await this.executeWithTimeout(secondaryFn, latencyTimeoutMs * 2, secondary);
+        const fallbackResult = await this.executeWithTimeout(
+          secondaryFn,
+          latencyTimeoutMs * 2,
+          secondary
+        );
         this.recordSuccess(secondary);
         return fallbackResult;
       } catch (secondaryError) {
-        this.recordFailure(secondary, (secondaryError as Error)?.message || 'Fallback error');
+        this.recordFailure(
+          secondary,
+          (secondaryError as Error)?.message || 'Fallback error'
+        );
         throw new Error(
           `DualEngineRouter: Both engines failed for "${operationName}". Primary error: ${primaryError}; Fallback error: ${secondaryError}`
         );

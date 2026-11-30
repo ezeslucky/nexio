@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 // 1. Spending Limits & Alert Checker
 class SpendingLimitManager {
-  private monthlyLimit = 5000;
-  private alertThresholdPercent = 80;
+  private readonly monthlyLimit = 5000;
+  private readonly alertThresholdPercent = 80;
   private currentUsage = 0;
-  private hardLimitEnabled = true;
+  private readonly hardLimitEnabled = true;
 
   consumeCredits(credits: number) {
     const projected = this.currentUsage + credits;
     if (this.hardLimitEnabled && projected > this.monthlyLimit) {
-      throw new Error(`Spending limit exceeded: ${projected}/${this.monthlyLimit}`);
+      throw new Error(
+        `Spending limit exceeded: ${projected}/${this.monthlyLimit}`
+      );
     }
 
     this.currentUsage = projected;
@@ -27,8 +29,12 @@ class SpendingLimitManager {
 
 // 2. Governance Policy Checker
 class GovernancePolicyManager {
-  private allowedModels = new Set(['gpt-4o-mini', 'gemini-1.5-flash', 'claude-3-5-haiku']);
-  private allowedAgents = new Set(['sys-researcher', 'sys-editor']);
+  private readonly allowedModels = new Set([
+    'gpt-4o-mini',
+    'gemini-1.5-flash',
+    'claude-3-5-haiku',
+  ]);
+  private readonly allowedAgents = new Set(['sys-researcher', 'sys-editor']);
 
   assertModelAllowed(modelId: string) {
     if (modelId === 'auto') return true;
@@ -58,7 +64,7 @@ interface ChangeRevision {
 }
 
 class VersionHistoryTracker {
-  private revisions: ChangeRevision[] = [];
+  private readonly revisions: ChangeRevision[] = [];
 
   recordChange(rev: Omit<ChangeRevision, 'id'>): ChangeRevision {
     const item: ChangeRevision = {
@@ -99,13 +105,16 @@ interface ColumnRule {
 }
 
 class ColumnPermissionEnforcer {
-  private rules = new Map<string, ColumnRule>();
+  private readonly rules = new Map<string, ColumnRule>();
 
   setRule(rule: ColumnRule) {
     this.rules.set(rule.propertyId, rule);
   }
 
-  filterRead(record: Record<string, any>, context: { role?: string; agentId?: string }) {
+  filterRead(
+    record: Record<string, any>,
+    context: { role?: string; agentId?: string }
+  ) {
     const result = { ...record };
     for (const [propId, rule] of this.rules.entries()) {
       if (!rule.canView) {
@@ -126,17 +135,24 @@ class ColumnPermissionEnforcer {
     return result;
   }
 
-  validateWrite(updates: Record<string, any>, context: { role?: string; agentId?: string }) {
+  validateWrite(
+    updates: Record<string, any>,
+    context: { role?: string; agentId?: string }
+  ) {
     for (const [propId, rule] of this.rules.entries()) {
       if (propId in updates && !rule.canEdit) {
         if (context.agentId) {
           if (!rule.allowedAgents.includes(context.agentId)) {
-            throw new Error(`Agent '${context.agentId}' cannot edit protected column '${rule.propertyName}'.`);
+            throw new Error(
+              `Agent '${context.agentId}' cannot edit protected column '${rule.propertyName}'.`
+            );
           }
         } else {
           const role = context.role || 'member';
           if (!rule.allowedRoles.includes(role)) {
-            throw new Error(`Role '${role}' cannot edit protected column '${rule.propertyName}'.`);
+            throw new Error(
+              `Role '${role}' cannot edit protected column '${rule.propertyName}'.`
+            );
           }
         }
       }
@@ -160,7 +176,9 @@ describe('Phase 4 - Control, Safety, Attribution & Governance', () => {
     expect(res2.isAlertTriggered).toBe(true);
 
     // Exceed hard limit (4200 + 1000 = 5200 > 5000)
-    expect(() => manager.consumeCredits(1000)).toThrow('Spending limit exceeded');
+    expect(() => manager.consumeCredits(1000)).toThrow(
+      'Spending limit exceeded'
+    );
   });
 
   it('Command Center 2: should enforce team model and agent governance policies', () => {
@@ -171,8 +189,12 @@ describe('Phase 4 - Control, Safety, Attribution & Governance', () => {
     expect(policy.assertAgentAllowed('sys-researcher')).toBe(true);
 
     // Blocked expensive model or unapproved agent
-    expect(() => policy.assertModelAllowed('gpt-4o')).toThrow("Model 'gpt-4o' is blocked by team policy.");
-    expect(() => policy.assertAgentAllowed('sys-architect')).toThrow("Agent 'sys-architect' is restricted by team policy.");
+    expect(() => policy.assertModelAllowed('gpt-4o')).toThrow(
+      "Model 'gpt-4o' is blocked by team policy."
+    );
+    expect(() => policy.assertAgentAllowed('sys-architect')).toThrow(
+      "Agent 'sys-architect' is restricted by team policy."
+    );
   });
 
   it('Version History 1: should record changes with author attribution (Human vs Agent)', () => {
@@ -196,7 +218,8 @@ describe('Phase 4 - Control, Safety, Attribution & Governance', () => {
       authorType: 'agent',
       authorName: 'Research Analyst',
       changeSummary: 'Added latency metrics and citations',
-      content: '# System Architecture\nInitial design notes.\n- 99.9% uptime requirement.',
+      content:
+        '# System Architecture\nInitial design notes.\n- 99.9% uptime requirement.',
     });
 
     expect(rev2.authorType).toBe('agent');
@@ -229,7 +252,9 @@ describe('Phase 4 - Control, Safety, Attribution & Governance', () => {
     const restored = history.restore(rev1.id, 'Admin User');
     expect(restored.content).toBe('Clean stable content');
     expect(restored.isRestored).toBe(true);
-    expect(restored.changeSummary).toContain('Restored back to version from Aurobindo (user)');
+    expect(restored.changeSummary).toContain(
+      'Restored back to version from Aurobindo (user)'
+    );
 
     const allRevs = history.getHistory('doc-202');
     expect(allRevs.length).toBe(3);
@@ -257,7 +282,9 @@ describe('Phase 4 - Control, Safety, Attribution & Governance', () => {
     expect(memberRead.salary).toBe('[REDACTED: PERMISSION DENIED]');
 
     // AI agent is redacted
-    const agentRead = enforcer.filterRead(record, { agentId: 'sys-researcher' });
+    const agentRead = enforcer.filterRead(record, {
+      agentId: 'sys-researcher',
+    });
     expect(agentRead.salary).toBe('[REDACTED: PERMISSION DENIED]');
   });
 
@@ -274,17 +301,30 @@ describe('Phase 4 - Control, Safety, Attribution & Governance', () => {
 
     // Unauthorized member editing clearance must fail
     expect(() =>
-      enforcer.validateWrite({ securityClearance: 'TopSecret' }, { role: 'member' })
-    ).toThrow("Role 'member' cannot edit protected column 'Security Clearance Level'.");
+      enforcer.validateWrite(
+        { securityClearance: 'TopSecret' },
+        { role: 'member' }
+      )
+    ).toThrow(
+      "Role 'member' cannot edit protected column 'Security Clearance Level'."
+    );
 
     // AI agent editing clearance must fail
     expect(() =>
-      enforcer.validateWrite({ securityClearance: 'TopSecret' }, { agentId: 'sys-architect' })
-    ).toThrow("Agent 'sys-architect' cannot edit protected column 'Security Clearance Level'.");
+      enforcer.validateWrite(
+        { securityClearance: 'TopSecret' },
+        { agentId: 'sys-architect' }
+      )
+    ).toThrow(
+      "Agent 'sys-architect' cannot edit protected column 'Security Clearance Level'."
+    );
 
     // Owner editing clearance succeeds
     expect(
-      enforcer.validateWrite({ securityClearance: 'TopSecret' }, { role: 'owner' })
+      enforcer.validateWrite(
+        { securityClearance: 'TopSecret' },
+        { role: 'owner' }
+      )
     ).toBe(true);
   });
 });
