@@ -32,7 +32,10 @@ defineModuleConfig('server', {
     desc: `Base url of AFFiNE server, used for generating external urls.
 Default to be \`[server.protocol]://[server.host][:server.port]\` if not specified.
     `,
-    default: '',
+    default:
+      process.env.NEXIO_SERVER_EXTERNAL_URL ||
+      process.env.AFFINE_SERVER_EXTERNAL_URL ||
+      '',
     env: 'AFFINE_SERVER_EXTERNAL_URL',
     validate: val => {
       // allow to be nullable and empty string
@@ -71,7 +74,10 @@ Default to be \`[server.protocol]://[server.host][:server.port]\` if not specifi
   },
   path: {
     desc: 'Subpath where the server get deployed if there is one.(e.g. /affine)',
-    default: '',
+    default:
+      process.env.NEXIO_SERVER_EXTERNAL_URL ||
+      process.env.AFFINE_SERVER_EXTERNAL_URL ||
+      '',
     env: 'AFFINE_SERVER_SUB_PATH',
   },
 });

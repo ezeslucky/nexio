@@ -8,12 +8,7 @@ import { OAuthProviderType, ServerDeploymentType } from '@nexio/graphql';
 import { useI18n } from '@nexio/i18n';
 import track from '@nexio/track';
 import { useLiveData, useService } from '@toeverything/infra';
-import {
-  type Dispatch,
-  type SetStateAction,
-  useEffect,
-  useState,
-} from 'react';
+import { type Dispatch, type SetStateAction, useEffect, useState } from 'react';
 
 import {
   attachOAuthFlowToAuthUrl,
@@ -127,7 +122,6 @@ export const SignInStep = ({
         }
         urlService.openPopupWindow(targetUrl);
       } else {
-        let targetUrl = '';
         try {
           const res = await authService.oauthPreflight(
             OAuthProviderType.Google,
@@ -136,32 +130,25 @@ export const SignInStep = ({
           );
           if (res?.url) {
             const nonce = authService.getClientNonce();
-            targetUrl = attachOAuthFlowToAuthUrl(res.url, 'redirect');
+            let targetUrl = attachOAuthFlowToAuthUrl(res.url, 'redirect');
             if (nonce) {
               targetUrl = attachOAuthNonceToAuthUrl(targetUrl, nonce);
             }
+            location.href = targetUrl;
+            return;
           }
         } catch (err) {
-          console.warn('OAuth preflight fallback:', err);
+          console.warn('OAuth preflight failed:', err);
         }
 
-        if (!targetUrl) {
-          const params = new URLSearchParams();
-          params.set('provider', OAuthProviderType.Google);
-          params.set('redirect_uri', redirectPath);
-          params.set('flow', 'redirect');
-          targetUrl = `/api/oauth/login?${params.toString()}`;
-        }
-
-        location.href = targetUrl;
+        notify.warning({
+          title: 'Google Sign-In Unavailable',
+          message:
+            'Google OAuth is not configured on this server. Please sign in or use "Continue to Workspace directly".',
+        });
       }
-    } catch {
-      // Direct redirect fallback so sign-in never shows an error
-      const params = new URLSearchParams();
-      params.set('provider', OAuthProviderType.Google);
-      params.set('redirect_uri', redirectPath);
-      params.set('flow', 'redirect');
-      location.href = `/api/oauth/login?${params.toString()}`;
+    } catch (e) {
+      notify.error(UserFriendlyError.fromAny(e));
     } finally {
       setIsMutating(false);
     }

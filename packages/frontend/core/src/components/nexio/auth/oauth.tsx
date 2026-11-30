@@ -13,7 +13,12 @@ import {
   LockIcon,
 } from '@blocksuite/icons/rc';
 import { useLiveData, useService } from '@toeverything/infra';
-import { type ReactElement, type SVGAttributes, useCallback, useMemo } from 'react';
+import {
+  type ReactElement,
+  type SVGAttributes,
+  useCallback,
+  useMemo,
+} from 'react';
 
 import {
   attachOAuthFlowToAuthUrl,
@@ -77,7 +82,6 @@ export function OAuth({ redirectUrl }: { redirectUrl?: string }) {
           }
         : async () => {
             const redirectPath = redirectUrl || window.location.pathname || '/';
-            let targetUrl = '';
             try {
               // Preflight check
               const res = await auth.oauthPreflight(
@@ -87,24 +91,21 @@ export function OAuth({ redirectUrl }: { redirectUrl?: string }) {
               );
               if (res?.url) {
                 const nonce = auth.getClientNonce();
-                targetUrl = attachOAuthFlowToAuthUrl(res.url, 'redirect');
+                let targetUrl = attachOAuthFlowToAuthUrl(res.url, 'redirect');
                 if (nonce) {
                   targetUrl = attachOAuthNonceToAuthUrl(targetUrl, nonce);
                 }
+                location.href = targetUrl;
+                return;
               }
             } catch (err) {
-              console.warn('OAuth preflight fallback:', err);
+              console.warn('OAuth preflight failed:', err);
             }
 
-            if (!targetUrl) {
-              const params = new URLSearchParams();
-              params.set('provider', provider);
-              params.set('redirect_uri', redirectPath);
-              params.set('flow', 'redirect');
-              targetUrl = `/api/oauth/login?${params.toString()}`;
-            }
-
-            location.href = targetUrl;
+            notify.warning({
+              title: `${provider} Sign-In Unavailable`,
+              message: `${provider} OAuth is not configured on this server. Please sign in with email/password.`,
+            });
           };
 
       const ret = open();
@@ -113,7 +114,7 @@ export function OAuth({ redirectUrl }: { redirectUrl?: string }) {
         await ret;
       }
     },
-    [urlService, redirectUrl, serverService, auth]
+    [urlService, redirectUrl, auth]
   );
 
   if (!availableProviders || availableProviders.length === 0) {
@@ -121,7 +122,14 @@ export function OAuth({ redirectUrl }: { redirectUrl?: string }) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '8px',
+        marginBottom: '8px',
+      }}
+    >
       {availableProviders.map(provider => {
         return (
           <OAuthProvider

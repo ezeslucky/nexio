@@ -118,7 +118,10 @@ export const Component = () => {
         location.href = targetUrl;
       })
       .catch(e => {
-        nav(`/sign-in?error=${encodeURIComponent(e.message)}`);
+        const errorMsg =
+          e?.message ||
+          'Google OAuth is not configured on this server. Please sign in with email/password.';
+        nav(`/sign-in?error=${encodeURIComponent(errorMsg)}`);
       });
   }, [data, auth, nav]);
 
