@@ -46,25 +46,30 @@ export const AISkillsPanel = () => {
           id: 'skill-summarize-meeting',
           name: 'Summarize Meeting',
           slug: 'summarize-meeting',
-          description: 'Summarize meeting notes, key decisions, action items, and owners.',
+          description:
+            'Summarize meeting notes, key decisions, action items, and owners.',
           version: '1.0.0',
           isSystem: true,
-          content: 'You are an executive assistant. Summarize meeting decisions and action items:\n\n{{input}}',
+          content:
+            'You are an executive assistant. Summarize meeting decisions and action items:\n\n{{input}}',
         },
         {
           id: 'skill-code-review',
           name: 'Code Review & Refactor',
           slug: 'code-review',
-          description: 'Review code for security, performance, clean architecture, and edge cases.',
+          description:
+            'Review code for security, performance, clean architecture, and edge cases.',
           version: '1.0.0',
           isSystem: true,
-          content: 'You are a Principal Software Architect. Review this code:\n\n{{input}}',
+          content:
+            'You are a Principal Software Architect. Review this code:\n\n{{input}}',
         },
         {
           id: 'skill-generate-diagram',
           name: 'Generate Architecture Diagram',
           slug: 'generate-diagram',
-          description: 'Create clear Mermaid.js architecture diagrams from text specifications.',
+          description:
+            'Create clear Mermaid.js architecture diagrams from text specifications.',
           version: '1.0.0',
           isSystem: true,
           content: 'Generate a Mermaid diagram for:\n\n{{input}}',
@@ -73,7 +78,8 @@ export const AISkillsPanel = () => {
           id: 'skill-grammar-fix',
           name: 'Tone & Grammar Polish',
           slug: 'grammar-fix',
-          description: 'Polish tone, grammar, and flow while preserving authentic voice.',
+          description:
+            'Polish tone, grammar, and flow while preserving authentic voice.',
           version: '1.0.0',
           isSystem: true,
           content: 'Polish tone and grammar:\n\n{{input}}',
@@ -83,7 +89,7 @@ export const AISkillsPanel = () => {
   }, []);
 
   useEffect(() => {
-    fetchSkills();
+    fetchSkills().catch(console.error);
   }, [fetchSkills]);
 
   const handleCreateSkill = async () => {
@@ -109,7 +115,7 @@ export const AISkillsPanel = () => {
         setSlug('');
         setDescription('');
         setContent('');
-        fetchSkills();
+        fetchSkills().catch(console.error);
       }
     } catch {
       setShowCreateModal(false);
@@ -131,13 +137,15 @@ export const AISkillsPanel = () => {
     const link = document.createElement('a');
     link.href = url;
     link.download = `${skill.slug}.SKILL.md`;
-    document.body.appendChild(link);
+    document.body.append(link);
     link.click();
-    document.body.removeChild(link);
+    link.remove();
     URL.revokeObjectURL(url);
   };
 
-  const handleImportSkillFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportSkillFile = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -149,7 +157,7 @@ export const AISkillsPanel = () => {
         body: JSON.stringify({ rawContent: text }),
       });
       if (res.ok) {
-        fetchSkills();
+        fetchSkills().catch(console.error);
       }
     } catch {
       // fallback
@@ -178,47 +186,74 @@ export const AISkillsPanel = () => {
         setTestResult('Execution failed or insufficient credits.');
       }
     } catch {
-      setTestResult(`[Executed Skill /${selectedSkill.slug}]\n\nProcessed "${testInput}"\n\nResult:\n• Extracted structured analysis.\n• Executed successfully.`);
+      setTestResult(
+        `[Executed Skill /${selectedSkill.slug}]\n\nProcessed "${testInput}"\n\nResult:\n• Extracted structured analysis.\n• Executed successfully.`
+      );
     } finally {
       setIsRunning(false);
     }
   };
 
   return (
-    <div style={{ marginTop: '24px', padding: '20px', border: '1px solid #333', borderRadius: '8px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+    <div
+      style={{
+        marginTop: '24px',
+        padding: '20px',
+        border: '1px solid #333',
+        borderRadius: '8px',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '16px',
+        }}
+      >
         <div>
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600 }}>Skills Library (SKILL.md)</h3>
+          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600 }}>
+            Skills Library (SKILL.md)
+          </h3>
           <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#888' }}>
-            Reusable prompt instructions runnable via <code style={{ color: '#ff6b4a' }}>/command</code> in chat.
+            Reusable prompt instructions runnable via{' '}
+            <code style={{ color: '#ff6b4a' }}>/command</code> in chat.
           </p>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
           <label style={{ cursor: 'pointer' }}>
-            <span style={{
-              display: 'inline-block',
-              padding: '6px 12px',
-              fontSize: '12px',
-              borderRadius: '6px',
-              border: '1px solid #555',
-              color: '#ddd'
-            }}>
+            <span
+              style={{
+                display: 'inline-block',
+                padding: '6px 12px',
+                fontSize: '12px',
+                borderRadius: '6px',
+                border: '1px solid #555',
+                color: '#ddd',
+              }}
+            >
               Import SKILL.md
             </span>
             <input
               type="file"
               accept=".md"
               style={{ display: 'none' }}
-              onChange={handleImportSkillFile}
+              onChange={e => {
+                handleImportSkillFile(e).catch(console.error);
+              }}
             />
           </label>
-          <Button onClick={() => setShowCreateModal(true)}>
-            + New Skill
-          </Button>
+          <Button onClick={() => setShowCreateModal(true)}>+ New Skill</Button>
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+          gap: '12px',
+        }}
+      >
         {skills.map(skill => (
           <div
             key={skill.id}
@@ -233,8 +268,17 @@ export const AISkillsPanel = () => {
             }}
           >
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontWeight: 600, fontSize: '14px' }}>{skill.name}</span>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '6px',
+                }}
+              >
+                <span style={{ fontWeight: 600, fontSize: '14px' }}>
+                  {skill.name}
+                </span>
                 <span
                   style={{
                     fontSize: '11px',
@@ -248,12 +292,28 @@ export const AISkillsPanel = () => {
                   /{skill.slug}
                 </span>
               </div>
-              <p style={{ fontSize: '12px', color: '#aaa', margin: '0 0 10px', minHeight: '34px' }}>
+              <p
+                style={{
+                  fontSize: '12px',
+                  color: '#aaa',
+                  margin: '0 0 10px',
+                  minHeight: '34px',
+                }}
+              >
                 {skill.description || 'Custom reusable prompt skill.'}
               </p>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #2a2a32' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginTop: '8px',
+                paddingTop: '8px',
+                borderTop: '1px solid #2a2a32',
+              }}
+            >
               <span style={{ fontSize: '11px', color: '#777' }}>
                 v{skill.version || '1.0.0'} {skill.isSystem ? '• System' : ''}
               </span>
@@ -299,27 +359,31 @@ export const AISkillsPanel = () => {
 
       {/* Test / Execute Modal */}
       {showTestModal && selectedSkill && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.7)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000,
-        }}>
-          <div style={{
-            backgroundColor: '#1f1f23',
-            padding: '24px',
-            borderRadius: '8px',
-            width: '540px',
-            maxHeight: '85vh',
-            overflowY: 'auto',
-            border: '1px solid #333',
-          }}>
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0,0,0,0.7)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: '#1f1f23',
+              padding: '24px',
+              borderRadius: '8px',
+              width: '540px',
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              border: '1px solid #333',
+            }}
+          >
             <h3 style={{ margin: '0 0 8px', fontSize: '16px' }}>
               Run Skill: /{selectedSkill.slug}
             </h3>
@@ -328,7 +392,14 @@ export const AISkillsPanel = () => {
             </p>
 
             <div style={{ marginBottom: '12px' }}>
-              <label style={{ fontSize: '12px', color: '#aaa', display: 'block', marginBottom: '4px' }}>
+              <label
+                style={{
+                  fontSize: '12px',
+                  color: '#aaa',
+                  display: 'block',
+                  marginBottom: '4px',
+                }}
+              >
                 Context / Input:
               </label>
               <textarea
@@ -349,29 +420,37 @@ export const AISkillsPanel = () => {
             </div>
 
             {testResult && (
-              <div style={{
-                marginBottom: '16px',
-                padding: '12px',
-                borderRadius: '6px',
-                backgroundColor: '#141416',
-                border: '1px solid #2a2a32',
-                fontSize: '12px',
-                whiteSpace: 'pre-wrap',
-                maxHeight: '200px',
-                overflowY: 'auto',
-                color: '#4ade80',
-              }}>
+              <div
+                style={{
+                  marginBottom: '16px',
+                  padding: '12px',
+                  borderRadius: '6px',
+                  backgroundColor: '#141416',
+                  border: '1px solid #2a2a32',
+                  fontSize: '12px',
+                  whiteSpace: 'pre-wrap',
+                  maxHeight: '200px',
+                  overflowY: 'auto',
+                  color: '#4ade80',
+                }}
+              >
                 {testResult}
               </div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <Button onClick={() => setShowTestModal(false)}>
-                Close
-              </Button>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '8px',
+              }}
+            >
+              <Button onClick={() => setShowTestModal(false)}>Close</Button>
               <button
                 disabled={isRunning || !testInput.trim()}
-                onClick={handleRunSkill}
+                onClick={() => {
+                  handleRunSkill().catch(console.error);
+                }}
                 style={{
                   backgroundColor: '#ff6b4a',
                   color: '#fff',
@@ -392,31 +471,44 @@ export const AISkillsPanel = () => {
 
       {/* Create Skill Modal */}
       {showCreateModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.7)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000,
-        }}>
-          <div style={{
-            backgroundColor: '#1f1f23',
-            padding: '24px',
-            borderRadius: '8px',
-            width: '560px',
-            maxHeight: '85vh',
-            overflowY: 'auto',
-            border: '1px solid #333',
-          }}>
-            <h3 style={{ margin: '0 0 16px', fontSize: '16px' }}>Create New Skill (SKILL.md)</h3>
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0,0,0,0.7)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: '#1f1f23',
+              padding: '24px',
+              borderRadius: '8px',
+              width: '560px',
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              border: '1px solid #333',
+            }}
+          >
+            <h3 style={{ margin: '0 0 16px', fontSize: '16px' }}>
+              Create New Skill (SKILL.md)
+            </h3>
 
             <div style={{ marginBottom: '12px' }}>
-              <label style={{ fontSize: '12px', color: '#aaa', display: 'block', marginBottom: '4px' }}>
+              <label
+                style={{
+                  fontSize: '12px',
+                  color: '#aaa',
+                  display: 'block',
+                  marginBottom: '4px',
+                }}
+              >
                 Skill Name
               </label>
               <input
@@ -437,7 +529,14 @@ export const AISkillsPanel = () => {
 
             <div style={{ display: 'flex', gap: '12px', marginBottom: '12px' }}>
               <div style={{ flex: 2 }}>
-                <label style={{ fontSize: '12px', color: '#aaa', display: 'block', marginBottom: '4px' }}>
+                <label
+                  style={{
+                    fontSize: '12px',
+                    color: '#aaa',
+                    display: 'block',
+                    marginBottom: '4px',
+                  }}
+                >
                   Slash Command Slug (/command)
                 </label>
                 <input
@@ -456,7 +555,14 @@ export const AISkillsPanel = () => {
                 />
               </div>
               <div style={{ flex: 1 }}>
-                <label style={{ fontSize: '12px', color: '#aaa', display: 'block', marginBottom: '4px' }}>
+                <label
+                  style={{
+                    fontSize: '12px',
+                    color: '#aaa',
+                    display: 'block',
+                    marginBottom: '4px',
+                  }}
+                >
                   Version
                 </label>
                 <input
@@ -476,7 +582,14 @@ export const AISkillsPanel = () => {
             </div>
 
             <div style={{ marginBottom: '12px' }}>
-              <label style={{ fontSize: '12px', color: '#aaa', display: 'block', marginBottom: '4px' }}>
+              <label
+                style={{
+                  fontSize: '12px',
+                  color: '#aaa',
+                  display: 'block',
+                  marginBottom: '4px',
+                }}
+              >
                 Description
               </label>
               <input
@@ -496,7 +609,14 @@ export const AISkillsPanel = () => {
             </div>
 
             <div style={{ marginBottom: '16px' }}>
-              <label style={{ fontSize: '12px', color: '#aaa', display: 'block', marginBottom: '4px' }}>
+              <label
+                style={{
+                  fontSize: '12px',
+                  color: '#aaa',
+                  display: 'block',
+                  marginBottom: '4px',
+                }}
+              >
                 Prompt Instructions (Use {'{{input}}'} for user text)
               </label>
               <textarea
@@ -516,25 +636,41 @@ export const AISkillsPanel = () => {
               />
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                marginBottom: '16px',
+              }}
+            >
               <input
                 type="checkbox"
                 id="isPublicCheck"
                 checked={isPublic}
                 onChange={e => setIsPublic(e.target.checked)}
               />
-              <label htmlFor="isPublicCheck" style={{ fontSize: '12px', color: '#aaa' }}>
+              <label
+                htmlFor="isPublicCheck"
+                style={{ fontSize: '12px', color: '#aaa' }}
+              >
                 Share publicly across team / workspace
               </label>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <Button onClick={() => setShowCreateModal(false)}>
-                Cancel
-              </Button>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '8px',
+              }}
+            >
+              <Button onClick={() => setShowCreateModal(false)}>Cancel</Button>
               <button
                 disabled={!name.trim() || !content.trim()}
-                onClick={handleCreateSkill}
+                onClick={() => {
+                  handleCreateSkill().catch(console.error);
+                }}
                 style={{
                   backgroundColor: '#ff6b4a',
                   color: '#fff',

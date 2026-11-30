@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import * as crypto from 'crypto';
+import * as crypto from 'node:crypto';
 
 // Phase 3 Skills parsing & export logic
 function parseSkillMd(rawContent: string) {
@@ -21,7 +21,10 @@ function parseSkillMd(rawContent: string) {
     const idx = line.indexOf(':');
     if (idx > 0) {
       const key = line.slice(0, idx).trim();
-      const val = line.slice(idx + 1).trim().replace(/^['"](.*)['"]$/, '$1');
+      const val = line
+        .slice(idx + 1)
+        .trim()
+        .replace(/^['"](.*)['"]$/, '$1');
       if (key) {
         frontmatter[key] = val;
       }
@@ -31,7 +34,10 @@ function parseSkillMd(rawContent: string) {
   const name = frontmatter.name || 'Custom Skill';
   const slug =
     frontmatter.slug ||
-    name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
   const description = frontmatter.description || '';
   const version = frontmatter.version || '1.0.0';
 
@@ -56,13 +62,26 @@ function exportSkillMd(skill: {
 
 // MCP Token Manager
 class McpTokenManager {
-  private connections = new Map<string, { tokenHash: string; clientName: string; isRevoked: boolean; permissions: string[] }>();
+  private readonly connections = new Map<
+    string,
+    {
+      tokenHash: string;
+      clientName: string;
+      isRevoked: boolean;
+      permissions: string[];
+    }
+  >();
 
   createToken(clientName: string, permissions: string[]) {
     const raw = `nx_mcp_${crypto.randomBytes(16).toString('hex')}`;
     const tokenHash = crypto.createHash('sha256').update(raw).digest('hex');
     const id = `conn_${Date.now()}`;
-    this.connections.set(id, { tokenHash, clientName, isRevoked: false, permissions });
+    this.connections.set(id, {
+      tokenHash,
+      clientName,
+      isRevoked: false,
+      permissions,
+    });
     return { id, raw, tokenHash, clientName };
   }
 
@@ -80,7 +99,11 @@ class McpTokenManager {
         if (conn.isRevoked) {
           throw new Error('Revoked token');
         }
-        return { id, clientName: conn.clientName, permissions: conn.permissions };
+        return {
+          id,
+          clientName: conn.clientName,
+          permissions: conn.permissions,
+        };
       }
     }
     throw new Error('Invalid token');
@@ -89,7 +112,10 @@ class McpTokenManager {
 
 // MCP Client Confirmation Manager
 class McpConfirmationManager {
-  private pending = new Map<string, { toolName: string; args: any; status: 'pending' | 'approved' | 'rejected' }>();
+  private readonly pending = new Map<
+    string,
+    { toolName: string; args: any; status: 'pending' | 'approved' | 'rejected' }
+  >();
 
   requestExecution(toolName: string, args: any, requireConfirmation = true) {
     if (!requireConfirmation) {
@@ -97,7 +123,12 @@ class McpConfirmationManager {
     }
     const id = `conf_${Date.now()}`;
     this.pending.set(id, { toolName, args, status: 'pending' });
-    return { status: 'confirmation_required', confirmationId: id, toolName, args };
+    return {
+      status: 'confirmation_required',
+      confirmationId: id,
+      toolName,
+      args,
+    };
   }
 
   respond(confirmationId: string, approved: boolean) {
@@ -105,7 +136,10 @@ class McpConfirmationManager {
     if (!item) throw new Error('Not found');
     if (approved) {
       item.status = 'approved';
-      return { status: 'executed', result: `Successfully executed ${item.toolName}` };
+      return {
+        status: 'executed',
+        result: `Successfully executed ${item.toolName}`,
+      };
     } else {
       item.status = 'rejected';
       return { status: 'rejected', error: 'Action rejected by user' };
@@ -131,7 +165,9 @@ Please analyze the following meeting transcript:
     expect(parsed.name).toBe('Meeting Summarizer');
     expect(parsed.slug).toBe('meeting-summary');
     expect(parsed.version).toBe('1.2.0');
-    expect(parsed.description).toBe('Extract decisions and action items from transcripts');
+    expect(parsed.description).toBe(
+      'Extract decisions and action items from transcripts'
+    );
     expect(parsed.content).toContain('{{input}}');
   });
 
@@ -157,7 +193,10 @@ Please analyze the following meeting transcript:
 
   it('MCP 1: should issue tokens, authenticate, and support administrative revocation', () => {
     const manager = new McpTokenManager();
-    const token = manager.createToken('Cursor IDE', ['read:docs', 'write:docs']);
+    const token = manager.createToken('Cursor IDE', [
+      'read:docs',
+      'write:docs',
+    ]);
 
     expect(token.raw.startsWith('nx_mcp_')).toBe(true);
 
@@ -177,7 +216,11 @@ Please analyze the following meeting transcript:
     const client = new McpConfirmationManager();
 
     // Invoking tool with requireConfirmation=true
-    const req = client.requestExecution('postgres_drop_table', { table: 'customers' }, true);
+    const req = client.requestExecution(
+      'postgres_drop_table',
+      { table: 'customers' },
+      true
+    );
     expect(req.status).toBe('confirmation_required');
     expect(req.confirmationId).toBeDefined();
 
@@ -187,7 +230,11 @@ Please analyze the following meeting transcript:
     expect(rejection.error).toBe('Action rejected by user');
 
     // Approving a new action
-    const req2 = client.requestExecution('github_create_pr', { title: 'feat: add skills' }, true);
+    const req2 = client.requestExecution(
+      'github_create_pr',
+      { title: 'feat: add skills' },
+      true
+    );
     const approval = client.respond(req2.confirmationId!, true);
     expect(approval.status).toBe('executed');
     expect(approval.result).toContain('github_create_pr');

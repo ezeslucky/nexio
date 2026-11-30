@@ -17,16 +17,34 @@ interface CreditInfo {
 }
 
 const PROVIDERS = [
-  { id: 'openai', name: 'OpenAI', placeholder: 'sk-...', hint: 'Starts with sk-' },
-  { id: 'anthropic', name: 'Anthropic', placeholder: 'sk-ant-...', hint: 'Starts with sk-ant-' },
-  { id: 'gemini', name: 'Google Gemini', placeholder: 'AIza...', hint: 'Starts with AIza' },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    placeholder: 'sk-...',
+    hint: 'Starts with sk-',
+  },
+  {
+    id: 'anthropic',
+    name: 'Anthropic',
+    placeholder: 'sk-ant-...',
+    hint: 'Starts with sk-ant-',
+  },
+  {
+    id: 'gemini',
+    name: 'Google Gemini',
+    placeholder: 'AIza...',
+    hint: 'Starts with AIza',
+  },
 ];
 
 export const AICreditsByokPanel = () => {
   const serverService = useService(ServerService);
   const baseUrl = serverService.server.baseUrl;
 
-  const [credits, setCredits] = useState<CreditInfo>({ balance: 1000, lifetimeUsed: 0 });
+  const [credits, setCredits] = useState<CreditInfo>({
+    balance: 1000,
+    lifetimeUsed: 0,
+  });
   const [keys, setKeys] = useState<Record<string, ByokKey>>({});
   const [inputKeys, setInputKeys] = useState<Record<string, string>>({});
   const [savingProvider, setSavingProvider] = useState<string | null>(null);
@@ -34,13 +52,20 @@ export const AICreditsByokPanel = () => {
   const fetchData = useCallback(async () => {
     try {
       const [creditsRes, byokRes] = await Promise.all([
-        fetch(`${baseUrl}/api/copilot/credits`, { credentials: 'include' }).catch(() => null),
-        fetch(`${baseUrl}/api/copilot/byok`, { credentials: 'include' }).catch(() => null),
+        fetch(`${baseUrl}/api/copilot/credits`, {
+          credentials: 'include',
+        }).catch(() => null),
+        fetch(`${baseUrl}/api/copilot/byok`, { credentials: 'include' }).catch(
+          () => null
+        ),
       ]);
 
       if (creditsRes && creditsRes.ok) {
         const data = await creditsRes.json();
-        setCredits({ balance: data.balance ?? 1000, lifetimeUsed: data.lifetimeUsed ?? 0 });
+        setCredits({
+          balance: data.balance ?? 1000,
+          lifetimeUsed: data.lifetimeUsed ?? 0,
+        });
       }
 
       if (byokRes && byokRes.ok) {
@@ -59,7 +84,7 @@ export const AICreditsByokPanel = () => {
   }, [baseUrl]);
 
   useEffect(() => {
-    fetchData();
+    fetchData().catch(console.error);
   }, [fetchData]);
 
   const handleSaveKey = async (provider: string) => {
@@ -131,17 +156,32 @@ export const AICreditsByokPanel = () => {
             flexDirection: 'column',
             gap: '12px',
             padding: '16px',
-            backgroundColor: 'var(--affine-background-secondary-color, #f8fafc)',
+            backgroundColor:
+              'var(--affine-background-secondary-color, #f8fafc)',
             borderRadius: '12px',
             border: '1px solid var(--affine-border-color, #e2e8f0)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
             <div>
-              <span style={{ fontSize: '24px', fontWeight: 700, color: '#2563eb' }}>
+              <span
+                style={{ fontSize: '24px', fontWeight: 700, color: '#2563eb' }}
+              >
                 {credits.balance.toLocaleString()}
               </span>
-              <span style={{ fontSize: '13px', color: 'var(--affine-text-secondary-color, #64748b)', marginLeft: '6px' }}>
+              <span
+                style={{
+                  fontSize: '13px',
+                  color: 'var(--affine-text-secondary-color, #64748b)',
+                  marginLeft: '6px',
+                }}
+              >
                 credits remaining
               </span>
             </div>
@@ -151,7 +191,9 @@ export const AICreditsByokPanel = () => {
                 fontWeight: 600,
                 padding: '3px 8px',
                 borderRadius: '9999px',
-                backgroundColor: hasAnyByok ? 'rgba(16, 185, 129, 0.15)' : 'rgba(37, 99, 235, 0.12)',
+                backgroundColor: hasAnyByok
+                  ? 'rgba(16, 185, 129, 0.15)'
+                  : 'rgba(37, 99, 235, 0.12)',
                 color: hasAnyByok ? '#059669' : '#2563eb',
               }}
             >
@@ -159,8 +201,15 @@ export const AICreditsByokPanel = () => {
             </span>
           </div>
 
-          <div style={{ fontSize: '12px', color: 'var(--affine-text-secondary-color, #64748b)', lineHeight: '1.5' }}>
-            Rates: <strong>1 credit</strong> (Standard: Mini/Flash) · <strong>3 credits</strong> (High: Gemini Pro) ·{' '}
+          <div
+            style={{
+              fontSize: '12px',
+              color: 'var(--affine-text-secondary-color, #64748b)',
+              lineHeight: '1.5',
+            }}
+          >
+            Rates: <strong>1 credit</strong> (Standard: Mini/Flash) ·{' '}
+            <strong>3 credits</strong> (High: Gemini Pro) ·{' '}
             <strong>5 credits</strong> (Smart: GPT-4o, Claude Sonnet).
           </div>
         </div>
@@ -172,7 +221,14 @@ export const AICreditsByokPanel = () => {
         desc="Use your own API keys. Keys are stored with AES-256-GCM encryption and never exposed to the browser."
         spreadCol={false}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', width: '100%' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+            width: '100%',
+          }}
+        >
           {PROVIDERS.map(p => {
             const activeKey = keys[p.id];
             const isSaving = savingProvider === p.id;
@@ -187,11 +243,20 @@ export const AICreditsByokPanel = () => {
                   padding: '12px 14px',
                   borderRadius: '10px',
                   border: '1px solid var(--affine-border-color, #e2e8f0)',
-                  backgroundColor: 'var(--affine-background-primary-color, #ffffff)',
+                  backgroundColor:
+                    'var(--affine-background-primary-color, #ffffff)',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontWeight: 600, fontSize: '14px' }}>{p.name}</span>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <span style={{ fontWeight: 600, fontSize: '14px' }}>
+                    {p.name}
+                  </span>
                   {activeKey ? (
                     <span
                       style={{
@@ -206,23 +271,45 @@ export const AICreditsByokPanel = () => {
                       Active ({activeKey.keyMask})
                     </span>
                   ) : (
-                    <span style={{ fontSize: '11px', color: '#94a3b8' }}>Not Configured</span>
+                    <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                      Not Configured
+                    </span>
                   )}
                 </div>
 
                 {activeKey ? (
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
-                    <Button variant="error" size="default" onClick={() => handleDeleteKey(p.id)}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'flex-end',
+                      marginTop: '4px',
+                    }}
+                  >
+                    <Button
+                      variant="error"
+                      size="default"
+                      onClick={() => {
+                        handleDeleteKey(p.id).catch(console.error);
+                      }}
+                    >
                       Revoke Key
                     </Button>
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: '8px',
+                      alignItems: 'center',
+                    }}
+                  >
                     <Input
                       placeholder={p.placeholder}
                       type="password"
                       value={inputKeys[p.id] || ''}
-                      onChange={val => setInputKeys(prev => ({ ...prev, [p.id]: val }))}
+                      onChange={val =>
+                        setInputKeys(prev => ({ ...prev, [p.id]: val }))
+                      }
                       style={{ flex: 1 }}
                     />
                     <Button
@@ -230,7 +317,9 @@ export const AICreditsByokPanel = () => {
                       size="default"
                       loading={isSaving}
                       disabled={isSaving || !inputKeys[p.id]?.trim()}
-                      onClick={() => handleSaveKey(p.id)}
+                      onClick={() => {
+                        handleSaveKey(p.id).catch(console.error);
+                      }}
                     >
                       Save Key
                     </Button>

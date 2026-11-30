@@ -29,7 +29,9 @@ export const NotificationsDrawer = ({
   const workbenchService = useService(WorkbenchService);
   const workspaceId = workspaceService.workspace?.id || 'default';
 
-  const [notifications, setNotifications] = useState<WorkspaceNotification[]>([]);
+  const [notifications, setNotifications] = useState<WorkspaceNotification[]>(
+    []
+  );
   const [unreadCount, setUnreadCount] = useState(0);
   const [filterUnread, setFilterUnread] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -50,7 +52,7 @@ export const NotificationsDrawer = ({
 
   useEffect(() => {
     if (open) {
-      fetchNotifications();
+      fetchNotifications().catch(console.error);
     }
   }, [open, fetchNotifications]);
 
@@ -90,7 +92,11 @@ export const NotificationsDrawer = ({
     : notifications;
 
   return (
-    <Modal open={open} onOpenChange={isOpen => !isOpen && onClose()} width={520}>
+    <Modal
+      open={open}
+      onOpenChange={isOpen => !isOpen && onClose()}
+      width={520}
+    >
       <div
         style={{
           display: 'flex',
@@ -137,7 +143,9 @@ export const NotificationsDrawer = ({
             {unreadCount > 0 && (
               <button
                 type="button"
-                onClick={handleMarkAllRead}
+                onClick={() => {
+                  handleMarkAllRead().catch(console.error);
+                }}
                 style={{
                   background: 'transparent',
                   border: 'none',
@@ -183,8 +191,12 @@ export const NotificationsDrawer = ({
               padding: '4px 10px',
               borderRadius: 6,
               border: 'none',
-              background: !filterUnread ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-              color: !filterUnread ? 'var(--affine-primary-color, #3b82f6)' : 'var(--affine-text-secondary-color)',
+              background: !filterUnread
+                ? 'rgba(59, 130, 246, 0.15)'
+                : 'transparent',
+              color: !filterUnread
+                ? 'var(--affine-primary-color, #3b82f6)'
+                : 'var(--affine-text-secondary-color)',
               fontSize: 12,
               fontWeight: 600,
               cursor: 'pointer',
@@ -199,8 +211,12 @@ export const NotificationsDrawer = ({
               padding: '4px 10px',
               borderRadius: 6,
               border: 'none',
-              background: filterUnread ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-              color: filterUnread ? 'var(--affine-primary-color, #3b82f6)' : 'var(--affine-text-secondary-color)',
+              background: filterUnread
+                ? 'rgba(59, 130, 246, 0.15)'
+                : 'transparent',
+              color: filterUnread
+                ? 'var(--affine-primary-color, #3b82f6)'
+                : 'var(--affine-text-secondary-color)',
               fontSize: 12,
               fontWeight: 600,
               cursor: 'pointer',
@@ -220,14 +236,30 @@ export const NotificationsDrawer = ({
           }}
         >
           {loading && (
-            <div style={{ padding: 24, textAlign: 'center', color: 'var(--affine-text-secondary-color)', fontSize: 13 }}>
+            <div
+              style={{
+                padding: 24,
+                textAlign: 'center',
+                color: 'var(--affine-text-secondary-color)',
+                fontSize: 13,
+              }}
+            >
               Loading notifications...
             </div>
           )}
 
           {!loading && displayedList.length === 0 && (
-            <div style={{ padding: '36px 20px', textAlign: 'center', color: 'var(--affine-text-secondary-color)', fontSize: 13 }}>
-              {filterUnread ? 'No unread notifications.' : 'No notifications yet.'}
+            <div
+              style={{
+                padding: '36px 20px',
+                textAlign: 'center',
+                color: 'var(--affine-text-secondary-color)',
+                fontSize: 13,
+              }}
+            >
+              {filterUnread
+                ? 'No unread notifications.'
+                : 'No notifications yet.'}
             </div>
           )}
 
@@ -237,14 +269,18 @@ export const NotificationsDrawer = ({
               return (
                 <div
                   key={n.id}
-                  onClick={() => handleMarkAsRead(n)}
+                  onClick={() => {
+                    handleMarkAsRead(n).catch(console.error);
+                  }}
                   style={{
                     display: 'flex',
                     alignItems: 'flex-start',
                     gap: 12,
                     padding: '12px 14px',
                     borderRadius: 8,
-                    background: !n.isRead ? 'rgba(59, 130, 246, 0.08)' : 'transparent',
+                    background: !n.isRead
+                      ? 'rgba(59, 130, 246, 0.08)'
+                      : 'transparent',
                     cursor: 'pointer',
                     transition: 'background 0.15s ease',
                     borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
@@ -252,8 +288,20 @@ export const NotificationsDrawer = ({
                 >
                   <span style={{ fontSize: 18, marginTop: 2 }}>{icon}</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
-                      <span style={{ fontSize: 13, fontWeight: !n.isRead ? 700 : 600 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: 2,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 13,
+                          fontWeight: !n.isRead ? 700 : 600,
+                        }}
+                      >
                         {n.title}
                       </span>
                       {!n.isRead && (
@@ -277,8 +325,18 @@ export const NotificationsDrawer = ({
                     >
                       {n.body}
                     </p>
-                    <span style={{ fontSize: 11, color: 'var(--affine-text-secondary-color)', opacity: 0.7 }}>
-                      {n.actorName} • {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    <span
+                      style={{
+                        fontSize: 11,
+                        color: 'var(--affine-text-secondary-color)',
+                        opacity: 0.7,
+                      }}
+                    >
+                      {n.actorName} •{' '}
+                      {new Date(n.createdAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
                     </span>
                   </div>
                 </div>

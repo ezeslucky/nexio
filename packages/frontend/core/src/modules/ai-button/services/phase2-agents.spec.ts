@@ -25,7 +25,7 @@ interface AgentTask {
 
 // Simulated Agent Engine
 class AgentExecutionEngine {
-  private tasks = new Map<string, AgentTask>();
+  private readonly tasks = new Map<string, AgentTask>();
 
   createTask(agent: Agent, input: string): AgentTask {
     const task: AgentTask = {
@@ -39,7 +39,11 @@ class AgentExecutionEngine {
     return task;
   }
 
-  async runTaskWithSubAgents(parentAgent: Agent, subAgents: Agent[], input: string): Promise<AgentTask> {
+  async runTaskWithSubAgents(
+    parentAgent: Agent,
+    subAgents: Agent[],
+    input: string
+  ): Promise<AgentTask> {
     const task = this.createTask(parentAgent, input);
     task.status = 'running';
 
@@ -58,8 +62,11 @@ class AgentExecutionEngine {
       subOutputs[sub.name] = subTask.output || '';
     }
 
-    const synthesized = `Synthesis by ${parentAgent.name}:\n` +
-      Object.entries(subOutputs).map(([name, out]) => `- ${name}: ${out}`).join('\n');
+    const synthesized =
+      `Synthesis by ${parentAgent.name}:\n` +
+      Object.entries(subOutputs)
+        .map(([name, out]) => `- ${name}: ${out}`)
+        .join('\n');
 
     task.output = synthesized;
 
@@ -77,7 +84,8 @@ class AgentExecutionEngine {
   approveReview(taskId: string): AgentTask {
     const task = this.tasks.get(taskId);
     if (!task) throw new Error('Task not found');
-    if (task.reviewStatus !== 'pending') throw new Error('Task not awaiting review');
+    if (task.reviewStatus !== 'pending')
+      throw new Error('Task not awaiting review');
 
     task.reviewStatus = 'approved';
     task.status = 'done';
@@ -88,7 +96,8 @@ class AgentExecutionEngine {
   rejectReview(taskId: string): AgentTask {
     const task = this.tasks.get(taskId);
     if (!task) throw new Error('Task not found');
-    if (task.reviewStatus !== 'pending') throw new Error('Task not awaiting review');
+    if (task.reviewStatus !== 'pending')
+      throw new Error('Task not awaiting review');
 
     task.reviewStatus = 'rejected';
     task.status = 'done';
@@ -126,16 +135,26 @@ describe('Phase 2 - Agents, Sub-Agents & Review For Me Unit Tests', () => {
   });
 
   it('Coordinator agent should delegate to sub-agents and combine their outputs', async () => {
-    const task = await engine.runTaskWithSubAgents(architect, [researcher], 'Design authentication architecture');
+    const task = await engine.runTaskWithSubAgents(
+      architect,
+      [researcher],
+      'Design authentication architecture'
+    );
 
     expect(task.status).toBe('running'); // Paused in review state because isReviewRequired=true
     expect(task.reviewStatus).toBe('pending');
     expect(task.output).toContain('Synthesis by Code Architect');
-    expect(task.output).toContain('Research Analyst: Analysis from Research Analyst');
+    expect(task.output).toContain(
+      'Research Analyst: Analysis from Research Analyst'
+    );
   });
 
   it('Review For Me mode should withhold data changes until user approves', async () => {
-    const task = await engine.runTaskWithSubAgents(architect, [researcher], 'Refactor database models');
+    const task = await engine.runTaskWithSubAgents(
+      architect,
+      [researcher],
+      'Refactor database models'
+    );
 
     // Verification before approval:
     expect(task.reviewStatus).toBe('pending');
@@ -151,7 +170,11 @@ describe('Phase 2 - Agents, Sub-Agents & Review For Me Unit Tests', () => {
   });
 
   it('Review For Me mode should discard change payload when user rejects', async () => {
-    const task = await engine.runTaskWithSubAgents(architect, [researcher], 'Experimental risky rewrite');
+    const task = await engine.runTaskWithSubAgents(
+      architect,
+      [researcher],
+      'Experimental risky rewrite'
+    );
 
     expect(task.reviewStatus).toBe('pending');
 
@@ -164,7 +187,11 @@ describe('Phase 2 - Agents, Sub-Agents & Review For Me Unit Tests', () => {
   });
 
   it('Direct agent without review mode should complete task directly', async () => {
-    const directTask = await engine.runTaskWithSubAgents(researcher, [], 'Summarize project history');
+    const directTask = await engine.runTaskWithSubAgents(
+      researcher,
+      [],
+      'Summarize project history'
+    );
 
     expect(directTask.status).toBe('done');
     expect(directTask.reviewStatus).toBe('none');

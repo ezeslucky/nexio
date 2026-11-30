@@ -50,8 +50,12 @@ export const AIAgentsPanel = () => {
   const fetchAgentsAndTasks = useCallback(async () => {
     try {
       const [agentsRes, tasksRes] = await Promise.all([
-        fetch(`${baseUrl}/api/copilot/agents`, { credentials: 'include' }).catch(() => null),
-        fetch(`${baseUrl}/api/copilot/tasks?limit=10`, { credentials: 'include' }).catch(() => null),
+        fetch(`${baseUrl}/api/copilot/agents`, {
+          credentials: 'include',
+        }).catch(() => null),
+        fetch(`${baseUrl}/api/copilot/tasks?limit=10`, {
+          credentials: 'include',
+        }).catch(() => null),
       ]);
 
       if (agentsRes && agentsRes.ok) {
@@ -69,14 +73,18 @@ export const AIAgentsPanel = () => {
   }, [baseUrl]);
 
   useEffect(() => {
-    fetchAgentsAndTasks();
-    const interval = setInterval(fetchAgentsAndTasks, 8000);
+    fetchAgentsAndTasks().catch(console.error);
+    const interval = setInterval(() => {
+      fetchAgentsAndTasks().catch(console.error);
+    }, 8000);
     return () => clearInterval(interval);
   }, [fetchAgentsAndTasks]);
 
   const handleCreateAgent = async () => {
     if (!name.trim() || !systemPrompt.trim()) {
-      notify.error({ title: 'Please provide both Agent Name and Instructions.' });
+      notify.error({
+        title: 'Please provide both Agent Name and Instructions.',
+      });
       return;
     }
 
@@ -114,10 +122,13 @@ export const AIAgentsPanel = () => {
 
   const handleApproveReview = async (taskId: string) => {
     try {
-      const res = await fetch(`${baseUrl}/api/copilot/tasks/${taskId}/approve`, {
-        method: 'POST',
-        credentials: 'include',
-      });
+      const res = await fetch(
+        `${baseUrl}/api/copilot/tasks/${taskId}/approve`,
+        {
+          method: 'POST',
+          credentials: 'include',
+        }
+      );
       if (!res.ok) throw new Error('Approval failed');
       notify.success({ title: 'Changes Approved & Applied!' });
       setReviewingTask(null);
@@ -152,12 +163,34 @@ export const AIAgentsPanel = () => {
         desc="Autonomous agents with custom instructions, sub-agent delegation, and safety review before writing."
         spreadCol={false}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', width: '100%' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '13px', color: 'var(--affine-text-secondary-color, #64748b)' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+            width: '100%',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <span
+              style={{
+                fontSize: '13px',
+                color: 'var(--affine-text-secondary-color, #64748b)',
+              }}
+            >
               {agents.length} Agents Available (System & Custom)
             </span>
-            <Button variant="primary" size="default" onClick={() => setShowCreateModal(true)}>
+            <Button
+              variant="primary"
+              size="default"
+              onClick={() => setShowCreateModal(true)}
+            >
               + Create Agent
             </Button>
           </div>
@@ -176,20 +209,31 @@ export const AIAgentsPanel = () => {
                   padding: '14px',
                   borderRadius: '12px',
                   border: '1px solid var(--affine-border-color, #e2e8f0)',
-                  backgroundColor: 'var(--affine-background-primary-color, #ffffff)',
+                  backgroundColor:
+                    'var(--affine-background-primary-color, #ffffff)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '6px',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontWeight: 600, fontSize: '14px' }}>{a.name}</span>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <span style={{ fontWeight: 600, fontSize: '14px' }}>
+                    {a.name}
+                  </span>
                   <span
                     style={{
                       fontSize: '10px',
                       padding: '2px 6px',
                       borderRadius: '4px',
-                      backgroundColor: a.isSystem ? 'rgba(99, 102, 241, 0.1)' : 'rgba(16, 185, 129, 0.1)',
+                      backgroundColor: a.isSystem
+                        ? 'rgba(99, 102, 241, 0.1)'
+                        : 'rgba(16, 185, 129, 0.1)',
                       color: a.isSystem ? '#4f46e5' : '#059669',
                       fontWeight: 600,
                     }}
@@ -197,20 +241,54 @@ export const AIAgentsPanel = () => {
                     {a.isSystem ? 'SYSTEM' : 'CUSTOM'}
                   </span>
                 </div>
-                <div style={{ fontSize: '12px', color: 'var(--affine-text-secondary-color, #64748b)' }}>
+                <div
+                  style={{
+                    fontSize: '12px',
+                    color: 'var(--affine-text-secondary-color, #64748b)',
+                  }}
+                >
                   {a.description || 'No description provided.'}
                 </div>
-                <div style={{ display: 'flex', gap: '6px', marginTop: '6px', fontSize: '11px', flexWrap: 'wrap' }}>
-                  <span style={{ padding: '2px 6px', borderRadius: '4px', background: '#f1f5f9', color: '#475569' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: '6px',
+                    marginTop: '6px',
+                    fontSize: '11px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span
+                    style={{
+                      padding: '2px 6px',
+                      borderRadius: '4px',
+                      background: '#f1f5f9',
+                      color: '#475569',
+                    }}
+                  >
                     Model: {a.modelId}
                   </span>
                   {a.isReviewRequired && (
-                    <span style={{ padding: '2px 6px', borderRadius: '4px', background: '#fef3c7', color: '#b45309' }}>
+                    <span
+                      style={{
+                        padding: '2px 6px',
+                        borderRadius: '4px',
+                        background: '#fef3c7',
+                        color: '#b45309',
+                      }}
+                    >
                       🛡️ Review For Me
                     </span>
                   )}
                   {a.subAgents && a.subAgents.length > 0 && (
-                    <span style={{ padding: '2px 6px', borderRadius: '4px', background: '#ede9fe', color: '#6d28d9' }}>
+                    <span
+                      style={{
+                        padding: '2px 6px',
+                        borderRadius: '4px',
+                        background: '#ede9fe',
+                        color: '#6d28d9',
+                      }}
+                    >
                       🤝 {a.subAgents.length} Sub-agents
                     </span>
                   )}
@@ -228,10 +306,20 @@ export const AIAgentsPanel = () => {
           desc="Monitor autonomous agent jobs and review proposed document edits before they are applied."
           spreadCol={false}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+              width: '100%',
+            }}
+          >
             {tasks.map(t => {
               const isNeedsReview = t.reviewStatus === 'pending';
-              const statusColors: Record<string, { bg: string; color: string }> = {
+              const statusColors: Record<
+                string,
+                { bg: string; color: string }
+              > = {
                 queued: { bg: '#fef3c7', color: '#b45309' },
                 running: { bg: '#dbeafe', color: '#1d4ed8' },
                 done: { bg: '#d1fae5', color: '#047857' },
@@ -247,12 +335,30 @@ export const AIAgentsPanel = () => {
                     justifyContent: 'space-between',
                     padding: '10px 14px',
                     borderRadius: '8px',
-                    border: isNeedsReview ? '2px solid #8b5cf6' : '1px solid var(--affine-border-color, #e2e8f0)',
-                    backgroundColor: isNeedsReview ? '#faf5ff' : 'var(--affine-background-primary-color, #ffffff)',
+                    border: isNeedsReview
+                      ? '2px solid #8b5cf6'
+                      : '1px solid var(--affine-border-color, #e2e8f0)',
+                    backgroundColor: isNeedsReview
+                      ? '#faf5ff'
+                      : 'var(--affine-background-primary-color, #ffffff)',
                   }}
                 >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1, marginRight: '12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '2px',
+                      flex: 1,
+                      marginRight: '12px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                      }}
+                    >
                       <span style={{ fontWeight: 600, fontSize: '13px' }}>
                         {t.agent?.name || 'Agent Job'}
                       </span>
@@ -262,20 +368,38 @@ export const AIAgentsPanel = () => {
                           padding: '1px 6px',
                           borderRadius: '4px',
                           fontWeight: 600,
-                          backgroundColor: isNeedsReview ? '#8b5cf6' : (statusColors[t.status]?.bg || '#f1f5f9'),
-                          color: isNeedsReview ? '#ffffff' : (statusColors[t.status]?.color || '#475569'),
+                          backgroundColor: isNeedsReview
+                            ? '#8b5cf6'
+                            : statusColors[t.status]?.bg || '#f1f5f9',
+                          color: isNeedsReview
+                            ? '#ffffff'
+                            : statusColors[t.status]?.color || '#475569',
                         }}
                       >
-                        {isNeedsReview ? 'NEEDS REVIEW' : t.status.toUpperCase()}
+                        {isNeedsReview
+                          ? 'NEEDS REVIEW'
+                          : t.status.toUpperCase()}
                       </span>
                     </div>
-                    <div style={{ fontSize: '12px', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div
+                      style={{
+                        fontSize: '12px',
+                        color: '#64748b',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
                       {t.input}
                     </div>
                   </div>
 
                   {isNeedsReview ? (
-                    <Button variant="primary" size="default" onClick={() => setReviewingTask(t)}>
+                    <Button
+                      variant="primary"
+                      size="default"
+                      onClick={() => setReviewingTask(t)}
+                    >
                       Review Changes →
                     </Button>
                   ) : (
@@ -297,23 +421,59 @@ export const AIAgentsPanel = () => {
         width={520}
         title="Create Custom Agent"
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '16px 0' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+            padding: '16px 0',
+          }}
+        >
           <div>
-            <label style={{ fontSize: '13px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+            <label
+              style={{
+                fontSize: '13px',
+                fontWeight: 600,
+                display: 'block',
+                marginBottom: '4px',
+              }}
+            >
               Agent Name
             </label>
-            <Input placeholder="e.g. Security Auditor" value={name} onChange={setName} />
+            <Input
+              placeholder="e.g. Security Auditor"
+              value={name}
+              onChange={setName}
+            />
           </div>
 
           <div>
-            <label style={{ fontSize: '13px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+            <label
+              style={{
+                fontSize: '13px',
+                fontWeight: 600,
+                display: 'block',
+                marginBottom: '4px',
+              }}
+            >
               Description
             </label>
-            <Input placeholder="What does this agent do?" value={description} onChange={setDescription} />
+            <Input
+              placeholder="What does this agent do?"
+              value={description}
+              onChange={setDescription}
+            />
           </div>
 
           <div>
-            <label style={{ fontSize: '13px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+            <label
+              style={{
+                fontSize: '13px',
+                fontWeight: 600,
+                display: 'block',
+                marginBottom: '4px',
+              }}
+            >
               Instructions (System Prompt)
             </label>
             <textarea
@@ -335,7 +495,14 @@ export const AIAgentsPanel = () => {
 
           <div style={{ display: 'flex', gap: '16px' }}>
             <div style={{ flex: 1 }}>
-              <label style={{ fontSize: '13px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+              <label
+                style={{
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  display: 'block',
+                  marginBottom: '4px',
+                }}
+              >
                 Preferred Model
               </label>
               <select
@@ -358,10 +525,26 @@ export const AIAgentsPanel = () => {
             </div>
 
             <div style={{ flex: 1 }}>
-              <label style={{ fontSize: '13px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+              <label
+                style={{
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  display: 'block',
+                  marginBottom: '4px',
+                }}
+              >
                 Safety Mode
               </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', height: '36px', cursor: 'pointer' }}>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '13px',
+                  height: '36px',
+                  cursor: 'pointer',
+                }}
+              >
                 <input
                   type="checkbox"
                   checked={isReviewRequired}
@@ -374,7 +557,14 @@ export const AIAgentsPanel = () => {
 
           {agents.length > 0 && (
             <div>
-              <label style={{ fontSize: '13px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+              <label
+                style={{
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  display: 'block',
+                  marginBottom: '4px',
+                }}
+              >
                 Sub-Agents Delegation (Optional)
               </label>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -386,13 +576,17 @@ export const AIAgentsPanel = () => {
                       type="button"
                       onClick={() => {
                         setSelectedSubAgents(prev =>
-                          isSelected ? prev.filter(id => id !== a.id) : [...prev, a.id]
+                          isSelected
+                            ? prev.filter(id => id !== a.id)
+                            : [...prev, a.id]
                         );
                       }}
                       style={{
                         padding: '4px 10px',
                         borderRadius: '9999px',
-                        border: isSelected ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                        border: isSelected
+                          ? '1px solid #2563eb'
+                          : '1px solid #cbd5e1',
                         backgroundColor: isSelected ? '#dbeafe' : '#ffffff',
                         color: isSelected ? '#1e40af' : '#475569',
                         fontSize: '12px',
@@ -409,9 +603,23 @@ export const AIAgentsPanel = () => {
             </div>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              gap: '8px',
+              marginTop: '12px',
+            }}
+          >
             <Button onClick={() => setShowCreateModal(false)}>Cancel</Button>
-            <Button variant="primary" loading={isSaving} disabled={isSaving} onClick={handleCreateAgent}>
+            <Button
+              variant="primary"
+              loading={isSaving}
+              disabled={isSaving}
+              onClick={() => {
+                handleCreateAgent().catch(console.error);
+              }}
+            >
               Create Agent
             </Button>
           </div>
@@ -426,7 +634,14 @@ export const AIAgentsPanel = () => {
         title="Review For Me — Proposed Changes"
       >
         {reviewingTask && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '16px 0' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+              padding: '16px 0',
+            }}
+          >
             <div
               style={{
                 padding: '12px',
@@ -437,10 +652,14 @@ export const AIAgentsPanel = () => {
                 fontSize: '13px',
               }}
             >
-              🛡️ <strong>Safety Review Active</strong>: The agent proposed modifications. Review the summary below before applying changes to your document.
+              🛡️ <strong>Safety Review Active</strong>: The agent proposed
+              modifications. Review the summary below before applying changes to
+              your document.
             </div>
 
-            <div style={{ fontSize: '13px', fontWeight: 600 }}>Summary of Change:</div>
+            <div style={{ fontSize: '13px', fontWeight: 600 }}>
+              Summary of Change:
+            </div>
             <div
               style={{
                 padding: '12px',
@@ -451,10 +670,13 @@ export const AIAgentsPanel = () => {
                 lineHeight: '1.6',
               }}
             >
-              {reviewingTask.reviewSummary || 'Proposed updates to document content.'}
+              {reviewingTask.reviewSummary ||
+                'Proposed updates to document content.'}
             </div>
 
-            <div style={{ fontSize: '13px', fontWeight: 600 }}>Agent Output Preview:</div>
+            <div style={{ fontSize: '13px', fontWeight: 600 }}>
+              Agent Output Preview:
+            </div>
             <div
               style={{
                 maxHeight: '180px',
@@ -471,13 +693,30 @@ export const AIAgentsPanel = () => {
               {reviewingTask.output || 'No output preview available.'}
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px' }}>
-              <Button variant="error" onClick={() => handleRejectReview(reviewingTask.id)}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginTop: '12px',
+              }}
+            >
+              <Button
+                variant="error"
+                onClick={() => {
+                  handleRejectReview(reviewingTask.id).catch(console.error);
+                }}
+              >
                 Reject & Discard
               </Button>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <Button onClick={() => setReviewingTask(null)}>Close</Button>
-                <Button variant="primary" onClick={() => handleApproveReview(reviewingTask.id)}>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    handleApproveReview(reviewingTask.id).catch(console.error);
+                  }}
+                >
                   Approve & Apply Changes
                 </Button>
               </div>
