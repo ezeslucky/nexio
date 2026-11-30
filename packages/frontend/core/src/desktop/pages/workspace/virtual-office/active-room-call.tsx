@@ -30,13 +30,13 @@ export const ActiveRoomCall = ({
 
   return (
     <div
+      className="huly-card"
       style={{
         display: 'flex',
         flexDirection: 'column',
         borderRadius: 14,
-        background: 'var(--affine-background-secondary-color, #18181b)',
-        border: '1px solid var(--affine-primary-color, #3b82f6)',
-        boxShadow: '0 8px 30px rgba(59, 130, 246, 0.15)',
+        border: '1px solid #6366f1',
+        boxShadow: '0 8px 30px rgba(99, 102, 241, 0.25)',
         marginBottom: 28,
         overflow: 'hidden',
       }}
@@ -226,9 +226,10 @@ export const ActiveRoomCall = ({
                     display: 'flex',
                     alignItems: 'center',
                     gap: 3,
-                    height: 14,
+                    height: 16,
                     marginBottom: 4,
                   }}
+                  title="Speaking"
                 >
                   <span
                     style={{
@@ -236,16 +237,16 @@ export const ActiveRoomCall = ({
                       height: 10,
                       background: '#10b981',
                       borderRadius: 2,
-                      animation: 'pulse 0.8s infinite alternate',
+                      animation: 'hulyAudioWave 0.7s infinite alternate',
                     }}
                   />
                   <span
                     style={{
                       width: 3,
-                      height: 14,
+                      height: 16,
                       background: '#10b981',
                       borderRadius: 2,
-                      animation: 'pulse 0.6s infinite alternate',
+                      animation: 'hulyAudioWave 0.5s infinite alternate 0.15s',
                     }}
                   />
                   <span
@@ -254,7 +255,7 @@ export const ActiveRoomCall = ({
                       height: 8,
                       background: '#10b981',
                       borderRadius: 2,
-                      animation: 'pulse 0.9s infinite alternate',
+                      animation: 'hulyAudioWave 0.8s infinite alternate 0.3s',
                     }}
                   />
                 </div>
@@ -349,14 +350,14 @@ export const ActiveRoomCall = ({
 
       {/* Media Controls Bottom Bar */}
       <div
+        className="huly-glass-panel"
         style={{
           display: 'flex',
           justifyContent: 'center',
           alignItems: 'center',
           gap: 12,
           padding: '14px 20px',
-          background: 'var(--affine-background-secondary-color, #18181b)',
-          borderTop: '1px solid var(--affine-border-color, #27272a)',
+          borderTop: '1px solid var(--huly-border, rgba(255, 255, 255, 0.08))',
         }}
       >
         {/* Toggle Mic */}
