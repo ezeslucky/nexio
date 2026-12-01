@@ -105,7 +105,13 @@ export const Component = ({
         console.error('Failed to create local workspace', err);
         createCloudWorkspace();
       });
-  }, [defaultIndexRoute, jumpToPage, openPage, workspacesService, createCloudWorkspace]);
+  }, [
+    defaultIndexRoute,
+    jumpToPage,
+    openPage,
+    workspacesService,
+    createCloudWorkspace,
+  ]);
 
   useLayoutEffect(() => {
     if (!navigating) {
@@ -154,6 +160,7 @@ export const Component = ({
       openPage(openWorkspace.id, defaultIndexRoute, RouteLogic.REPLACE);
     }
   }, [
+    createLocalWorkspace,
     enableLocalWorkspace,
     createCloudWorkspace,
     list,

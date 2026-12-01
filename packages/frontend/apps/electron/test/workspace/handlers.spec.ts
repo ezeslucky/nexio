@@ -15,18 +15,16 @@ vi.doMock('@nexio/native', () => ({
     }
     close() {}
   },
-  DocStoragePool: class {
-    constructor() {
-      return new Proxy(this, {
-        get: (_target, prop) => {
-          if (typeof prop === 'string') {
-            return vi.fn().mockResolvedValue(undefined);
-          }
-          return undefined;
-        },
-      });
-    }
-  },
+  DocStoragePool: vi.fn().mockImplementation(function (this: any) {
+    return new Proxy(this, {
+      get: (_target, prop) => {
+        if (typeof prop === 'string') {
+          return vi.fn().mockResolvedValue(undefined);
+        }
+        return undefined;
+      },
+    });
+  }),
   SqliteConnection: {
     validate: vi.fn().mockResolvedValue(1),
   },
