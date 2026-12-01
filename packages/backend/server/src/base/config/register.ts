@@ -372,8 +372,13 @@ export function getDefaultConfig(): AppConfig {
 
       if (desc.env) {
         const [env, parser] = desc.env;
-        const nexioEnv = env.startsWith('AFFINE_') ? env.replace(/^AFFINE_/, 'NEXIO_') : env;
-        const envValue = envs[nexioEnv] ?? envs[env];
+        const nexioEnv = env.startsWith('AFFINE_')
+          ? env.replace(/^AFFINE_/, 'NEXIO_')
+          : env;
+        const legacyEnv = env.startsWith('NEXIO_')
+          ? env.replace(/^NEXIO_/, 'AFFINE_')
+          : env;
+        const envValue = envs[nexioEnv] ?? envs[env] ?? envs[legacyEnv];
         if (envValue) {
           defaultValue = parseEnvValue(envValue, parser);
         }
