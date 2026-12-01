@@ -39,7 +39,7 @@ export const DiagramAiChat: React.FC<DiagramAiChatProps> = ({
         timestamp: Date.now(),
       },
     ]);
-  }, [diagram.id]);
+  }, [diagram.id, diagram.title]);
 
   useEffect(() => {
     scrollToBottom();
@@ -95,12 +95,31 @@ export const DiagramAiChat: React.FC<DiagramAiChatProps> = ({
   };
 
   const quickPrompts = [
-    { label: '⚡ Add Redis Cache', prompt: 'Add a Redis cache in front of the database' },
-    { label: '⚖️ Add Load Balancer', prompt: 'Add an Application Load Balancer in front of the services' },
-    { label: '🛡️ Add Rate Limiter', prompt: 'Add a Rate Limiter and API Gateway security layer' },
-    { label: '📬 Add Kafka Queue', prompt: 'Add a Kafka message queue for asynchronous event processing' },
-    { label: '🔍 Audit Single Points of Failure', prompt: 'Audit this architecture for single points of failure and bottlenecks' },
-    { label: '📝 Explain Architecture', prompt: 'Explain this diagram and explain data flow between components' },
+    {
+      label: '⚡ Add Redis Cache',
+      prompt: 'Add a Redis cache in front of the database',
+    },
+    {
+      label: '⚖️ Add Load Balancer',
+      prompt: 'Add an Application Load Balancer in front of the services',
+    },
+    {
+      label: '🛡️ Add Rate Limiter',
+      prompt: 'Add a Rate Limiter and API Gateway security layer',
+    },
+    {
+      label: '📬 Add Kafka Queue',
+      prompt: 'Add a Kafka message queue for asynchronous event processing',
+    },
+    {
+      label: '🔍 Audit Single Points of Failure',
+      prompt:
+        'Audit this architecture for single points of failure and bottlenecks',
+    },
+    {
+      label: '📝 Explain Architecture',
+      prompt: 'Explain this diagram and explain data flow between components',
+    },
   ];
 
   return (
@@ -144,7 +163,9 @@ export const DiagramAiChat: React.FC<DiagramAiChatProps> = ({
             ✨
           </div>
           <div>
-            <div style={{ fontSize: '13px', fontWeight: 700, color: '#f0f6fc' }}>
+            <div
+              style={{ fontSize: '13px', fontWeight: 700, color: '#f0f6fc' }}
+            >
               AI Diagram Copilot
             </div>
             <div style={{ fontSize: '10px', color: '#8b949e' }}>
@@ -183,7 +204,9 @@ export const DiagramAiChat: React.FC<DiagramAiChatProps> = ({
         {quickPrompts.map((item, idx) => (
           <button
             key={idx}
-            onClick={() => handleSendMessage(item.prompt)}
+            onClick={() => {
+              handleSendMessage(item.prompt).catch(console.error);
+            }}
             disabled={isProcessing}
             style={{
               background: '#161b22',
@@ -321,7 +344,9 @@ export const DiagramAiChat: React.FC<DiagramAiChatProps> = ({
             value={inputValue}
             onChange={e => setInputValue(e.target.value)}
             onKeyDown={e => {
-              if (e.key === 'Enter') handleSendMessage();
+              if (e.key === 'Enter') {
+                handleSendMessage().catch(console.error);
+              }
             }}
             disabled={isProcessing}
             style={{
@@ -336,17 +361,21 @@ export const DiagramAiChat: React.FC<DiagramAiChatProps> = ({
             }}
           />
           <button
-            onClick={() => handleSendMessage()}
+            onClick={() => {
+              handleSendMessage().catch(console.error);
+            }}
             disabled={!inputValue.trim() || isProcessing}
             style={{
-              background: inputValue.trim() && !isProcessing ? '#6366f1' : '#21262d',
+              background:
+                inputValue.trim() && !isProcessing ? '#6366f1' : '#21262d',
               border: 'none',
               borderRadius: '8px',
               padding: '0 14px',
               color: '#fff',
               fontSize: '12px',
               fontWeight: 600,
-              cursor: inputValue.trim() && !isProcessing ? 'pointer' : 'not-allowed',
+              cursor:
+                inputValue.trim() && !isProcessing ? 'pointer' : 'not-allowed',
             }}
           >
             Send
@@ -356,4 +385,3 @@ export const DiagramAiChat: React.FC<DiagramAiChatProps> = ({
     </div>
   );
 };
-

@@ -1,7 +1,12 @@
 import { notify } from '@nexio/component/ui/notification';
 import { useCallback, useState } from 'react';
 
-import { CRM_STAGES, type CrmContact, type CrmDeal, type CrmDealStage } from './types';
+import {
+  CRM_STAGES,
+  type CrmContact,
+  type CrmDeal,
+  type CrmDealStage,
+} from './types';
 
 interface DealModalProps {
   deal: Partial<CrmDeal> | null;
@@ -12,16 +17,21 @@ interface DealModalProps {
   onDelete?: (dealId: string) => Promise<void>;
 }
 
-export const DealModal = ({
+interface DealModalContentProps {
+  deal: Partial<CrmDeal>;
+  contacts: CrmContact[];
+  onClose: () => void;
+  onSave: (deal: Partial<CrmDeal>) => Promise<void>;
+  onDelete?: (dealId: string) => Promise<void>;
+}
+
+const DealModalContent = ({
   deal,
   contacts,
-  isOpen,
   onClose,
   onSave,
   onDelete,
-}: DealModalProps) => {
-  if (!isOpen || !deal) return null;
-
+}: DealModalContentProps) => {
   const [title, setTitle] = useState(deal.title || '');
   const [value, setValue] = useState(deal.value || 10000);
   const [stage, setStage] = useState<CrmDealStage>(deal.stage || 'lead');
@@ -39,7 +49,10 @@ export const DealModal = ({
     async (e: React.FormEvent) => {
       e.preventDefault();
       if (!title.trim()) {
-        notify.warning({ title: 'Title Required', message: 'Please enter a deal title.' });
+        notify.warning({
+          title: 'Title Required',
+          message: 'Please enter a deal title.',
+        });
         return;
       }
 
@@ -53,9 +66,13 @@ export const DealModal = ({
           currency: 'USD',
           stage,
           contactId: contactId || undefined,
-          contactName: contactObj ? `${contactObj.name} (${contactObj.company || 'Client'})` : undefined,
+          contactName: contactObj
+            ? `${contactObj.name} (${contactObj.company || 'Client'})`
+            : undefined,
           probability: Number(probability) || 0,
-          expectedCloseDate: expectedCloseDate ? `${expectedCloseDate}T00:00:00Z` : '',
+          expectedCloseDate: expectedCloseDate
+            ? `${expectedCloseDate}T00:00:00Z`
+            : '',
           notes: notes.trim(),
         });
         onClose();
@@ -65,7 +82,19 @@ export const DealModal = ({
         setIsSaving(false);
       }
     },
-    [title, value, stage, contactId, probability, expectedCloseDate, notes, deal, contacts, onSave, onClose]
+    [
+      title,
+      value,
+      stage,
+      contactId,
+      probability,
+      expectedCloseDate,
+      notes,
+      deal,
+      contacts,
+      onSave,
+      onClose,
+    ]
   );
 
   return (
@@ -127,9 +156,28 @@ export const DealModal = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <form
+          onSubmit={e => {
+            handleSubmit(e).catch(console.error);
+          }}
+          style={{
+            padding: 20,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+          }}
+        >
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Deal Title</label>
+            <label
+              style={{
+                display: 'block',
+                fontSize: 12,
+                fontWeight: 600,
+                marginBottom: 6,
+              }}
+            >
+              Deal Title
+            </label>
             <input
               type="text"
               value={title}
@@ -148,9 +196,20 @@ export const DealModal = ({
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}
+          >
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Value ($ USD)</label>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  marginBottom: 6,
+                }}
+              >
+                Value ($ USD)
+              </label>
               <input
                 type="number"
                 min={0}
@@ -161,7 +220,8 @@ export const DealModal = ({
                   padding: '8px 10px',
                   borderRadius: 8,
                   border: '1px solid var(--affine-border-color, #3f3f46)',
-                  background: 'var(--affine-background-secondary-color, #27272a)',
+                  background:
+                    'var(--affine-background-secondary-color, #27272a)',
                   color: 'var(--affine-text-primary-color, #f4f4f5)',
                   fontSize: 12,
                   boxSizing: 'border-box',
@@ -170,7 +230,16 @@ export const DealModal = ({
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Stage</label>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  marginBottom: 6,
+                }}
+              >
+                Stage
+              </label>
               <select
                 value={stage}
                 onChange={e => setStage(e.target.value as CrmDealStage)}
@@ -179,7 +248,8 @@ export const DealModal = ({
                   padding: '8px 10px',
                   borderRadius: 8,
                   border: '1px solid var(--affine-border-color, #3f3f46)',
-                  background: 'var(--affine-background-secondary-color, #27272a)',
+                  background:
+                    'var(--affine-background-secondary-color, #27272a)',
                   color: 'var(--affine-text-primary-color, #f4f4f5)',
                   fontSize: 12,
                   boxSizing: 'border-box',
@@ -194,9 +264,20 @@ export const DealModal = ({
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}
+          >
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Associated Contact</label>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  marginBottom: 6,
+                }}
+              >
+                Associated Contact
+              </label>
               <select
                 value={contactId}
                 onChange={e => setContactId(e.target.value)}
@@ -205,7 +286,8 @@ export const DealModal = ({
                   padding: '8px 10px',
                   borderRadius: 8,
                   border: '1px solid var(--affine-border-color, #3f3f46)',
-                  background: 'var(--affine-background-secondary-color, #27272a)',
+                  background:
+                    'var(--affine-background-secondary-color, #27272a)',
                   color: 'var(--affine-text-primary-color, #f4f4f5)',
                   fontSize: 12,
                   boxSizing: 'border-box',
@@ -221,7 +303,16 @@ export const DealModal = ({
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Win Probability (%)</label>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  marginBottom: 6,
+                }}
+              >
+                Win Probability (%)
+              </label>
               <input
                 type="number"
                 min={0}
@@ -233,7 +324,8 @@ export const DealModal = ({
                   padding: '8px 10px',
                   borderRadius: 8,
                   border: '1px solid var(--affine-border-color, #3f3f46)',
-                  background: 'var(--affine-background-secondary-color, #27272a)',
+                  background:
+                    'var(--affine-background-secondary-color, #27272a)',
                   color: 'var(--affine-text-primary-color, #f4f4f5)',
                   fontSize: 12,
                   boxSizing: 'border-box',
@@ -243,7 +335,16 @@ export const DealModal = ({
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Expected Close Date</label>
+            <label
+              style={{
+                display: 'block',
+                fontSize: 12,
+                fontWeight: 600,
+                marginBottom: 6,
+              }}
+            >
+              Expected Close Date
+            </label>
             <input
               type="date"
               value={expectedCloseDate}
@@ -262,7 +363,16 @@ export const DealModal = ({
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Deal Notes</label>
+            <label
+              style={{
+                display: 'block',
+                fontSize: 12,
+                fontWeight: 600,
+                marginBottom: 6,
+              }}
+            >
+              Deal Notes
+            </label>
             <textarea
               rows={3}
               value={notes}
@@ -283,14 +393,22 @@ export const DealModal = ({
             />
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginTop: 8,
+            }}
+          >
             {isEditing && onDelete ? (
               <button
                 type="button"
-                onClick={async () => {
-                  if (confirm('Delete this deal?')) {
-                    await onDelete(deal.id!);
-                    onClose();
+                onClick={() => {
+                  if (confirm('Delete this deal?') && deal.id) {
+                    onDelete(deal.id)
+                      .then(() => onClose())
+                      .catch(console.error);
                   }
                 }}
                 style={{
@@ -346,5 +464,27 @@ export const DealModal = ({
         </form>
       </div>
     </div>
+  );
+};
+
+export const DealModal = ({
+  deal,
+  contacts,
+  isOpen,
+  onClose,
+  onSave,
+  onDelete,
+}: DealModalProps) => {
+  if (!isOpen || !deal) return null;
+
+  return (
+    <DealModalContent
+      key={deal.id || 'new-deal'}
+      deal={deal}
+      contacts={contacts}
+      onClose={onClose}
+      onSave={onSave}
+      onDelete={onDelete}
+    />
   );
 };

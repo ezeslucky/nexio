@@ -8,12 +8,16 @@ import {
 } from 'jotai';
 import { createContext, useContext, useRef, type ReactNode } from 'react';
 
+const EMPTY_INITIAL_VALUES: readonly [] = [];
+
 export function createIsolation() {
-  const StoreContext = createContext<ReturnType<typeof createStore> | null>(null);
+  const StoreContext = createContext<ReturnType<typeof createStore> | null>(
+    null
+  );
 
   function Provider({
     store,
-    initialValues = [],
+    initialValues = EMPTY_INITIAL_VALUES,
     children,
   }: {
     store?: ReturnType<typeof createStore>;
@@ -34,7 +38,9 @@ export function createIsolation() {
     );
   }
 
-  function useScopedStore(options?: { store?: ReturnType<typeof createStore> }) {
+  function useScopedStore(options?: {
+    store?: ReturnType<typeof createStore>;
+  }) {
     const contextStore = useContext(StoreContext);
     if (!contextStore) {
       throw new Error('Missing Provider from createIsolation');

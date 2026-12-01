@@ -1,4 +1,4 @@
-﻿import { Button } from '@nexio/admin/components/ui/button';
+import { Button } from '@nexio/admin/components/ui/button';
 import type { CarouselApi } from '@nexio/admin/components/ui/carousel';
 import {
   Carousel,
@@ -162,7 +162,6 @@ export const Form = () => {
     current,
     emailValue,
     isCreateAdminStep,
-    navigate,
     passwordLimits,
     passwordValue,
   ]);

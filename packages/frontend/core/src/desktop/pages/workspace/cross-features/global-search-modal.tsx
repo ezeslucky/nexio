@@ -12,14 +12,20 @@ interface GlobalSearchModalProps {
   onClose: () => void;
 }
 
-const MODULE_LABELS: Record<string, { label: string; icon: string; color: string }> = {
+const MODULE_LABELS: Record<
+  string,
+  { label: string; icon: string; color: string }
+> = {
   tracker: { label: 'Issue', icon: '☑️', color: '#3b82f6' },
   docs: { label: 'Doc', icon: '📄', color: '#10b981' },
   chat: { label: 'Chat', icon: '💬', color: '#8b5cf6' },
   office: { label: 'Office', icon: '🚪', color: '#f59e0b' },
 };
 
-export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => {
+export const GlobalSearchModal = ({
+  open,
+  onClose,
+}: GlobalSearchModalProps) => {
   const workspaceService = useService(WorkspaceService);
   const workbenchService = useService(WorkbenchService);
   const workspaceId = workspaceService.workspace?.id || 'default';
@@ -30,13 +36,6 @@ export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => 
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (open) {
-      setTimeout(() => inputRef.current?.focus(), 50);
-      performSearch(query, moduleFilter);
-    }
-  }, [open, moduleFilter]);
 
   const performSearch = useCallback(
     async (q: string, mod: WorkspaceModuleType) => {
@@ -54,10 +53,17 @@ export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => 
     [workspaceId]
   );
 
+  useEffect(() => {
+    if (open) {
+      setTimeout(() => inputRef.current?.focus(), 50);
+      performSearch(query, moduleFilter).catch(console.error);
+    }
+  }, [open, moduleFilter, query, performSearch]);
+
   const handleQueryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setQuery(val);
-    performSearch(val, moduleFilter);
+    performSearch(val, moduleFilter).catch(console.error);
   };
 
   const handleSelectResult = (result: WorkspaceSearchResult) => {
@@ -110,7 +116,12 @@ export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => 
             borderBottom: '1px solid var(--affine-border-color, #27272a)',
           }}
         >
-          <span style={{ fontSize: 18, color: 'var(--affine-text-secondary-color)' }}>
+          <span
+            style={{
+              fontSize: 18,
+              color: 'var(--affine-text-secondary-color)',
+            }}
+          >
             🔍
           </span>
           <input
@@ -133,7 +144,7 @@ export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => 
               type="button"
               onClick={() => {
                 setQuery('');
-                performSearch('', moduleFilter);
+                performSearch('', moduleFilter).catch(console.error);
               }}
               style={{
                 background: 'transparent',
@@ -228,7 +239,7 @@ export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => 
                 fontSize: 13,
               }}
             >
-              No matching items found for "{query}".
+              No matching items found for &quot;{query}&quot;.
             </div>
           )}
 
@@ -259,7 +270,9 @@ export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => 
                     transition: 'background 0.15s ease',
                   }}
                 >
-                  <span style={{ fontSize: 18, marginTop: 2 }}>{meta.icon}</span>
+                  <span style={{ fontSize: 18, marginTop: 2 }}>
+                    {meta.icon}
+                  </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div
                       style={{

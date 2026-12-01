@@ -29,13 +29,17 @@ export const Component = () => {
   const workspaceId = currentWorkspace.id;
 
   const [issues, setIssues] = useState<TrackerIssue[]>([]);
-  const [projects, setProjects] = useState<TrackerProject[]>([]);
+  const [_projects, setProjects] = useState<TrackerProject[]>([]);
   const [sprints, setSprints] = useState<TrackerSprint[]>([]);
   const [selectedIssue, setSelectedIssue] = useState<TrackerIssue | null>(null);
 
-  const [viewMode, setViewMode] = useState<'kanban' | 'list' | 'sprints'>('kanban');
+  const [viewMode, setViewMode] = useState<'kanban' | 'list' | 'sprints'>(
+    'kanban'
+  );
   const [search, setSearch] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState<'all' | IssuePriority>('all');
+  const [priorityFilter, setPriorityFilter] = useState<'all' | IssuePriority>(
+    'all'
+  );
   const [sprintFilter, setSprintFilter] = useState<string>('all');
   const [isCreating, setIsCreating] = useState(false);
 
@@ -55,13 +59,15 @@ export const Component = () => {
       TrackerApiService.getIssues(workspaceId).catch(() => []),
       TrackerApiService.getProjects(workspaceId).catch(() => []),
       TrackerApiService.getSprints(workspaceId).catch(() => []),
-    ]).then(([issueList, projList, sprintList]) => {
-      if (mounted) {
-        setIssues(issueList);
-        setProjects(projList);
-        setSprints(sprintList);
-      }
-    });
+    ])
+      .then(([issueList, projList, sprintList]) => {
+        if (mounted) {
+          setIssues(issueList);
+          setProjects(projList);
+          setSprints(sprintList);
+        }
+      })
+      .catch(console.error);
     return () => {
       mounted = false;
     };
@@ -69,8 +75,10 @@ export const Component = () => {
 
   const filteredIssues = useMemo(() => {
     return issues.filter(issue => {
-      if (priorityFilter !== 'all' && issue.priority !== priorityFilter) return false;
-      if (sprintFilter !== 'all' && issue.sprintId !== sprintFilter) return false;
+      if (priorityFilter !== 'all' && issue.priority !== priorityFilter)
+        return false;
+      if (sprintFilter !== 'all' && issue.sprintId !== sprintFilter)
+        return false;
       if (search) {
         const query = search.toLowerCase();
         return (
@@ -127,12 +135,19 @@ export const Component = () => {
         prev.map(i => (i.id === issueId ? { ...i, status: targetStatus } : i))
       );
       if (selectedIssue && selectedIssue.id === issueId) {
-        setSelectedIssue(prev => (prev ? { ...prev, status: targetStatus } : null));
+        setSelectedIssue(prev =>
+          prev ? { ...prev, status: targetStatus } : null
+        );
       }
       try {
-        await TrackerApiService.updateIssue(workspaceId, issueId, { status: targetStatus });
+        await TrackerApiService.updateIssue(workspaceId, issueId, {
+          status: targetStatus,
+        });
       } catch {
-        notify.error({ title: 'Error', message: 'Failed to update issue status' });
+        notify.error({
+          title: 'Error',
+          message: 'Failed to update issue status',
+        });
       }
     },
     [workspaceId, selectedIssue]
@@ -151,9 +166,13 @@ export const Component = () => {
   const handleAssignIssueSprint = useCallback(
     async (issueId: string, sprintId: string) => {
       try {
-        const updated = await TrackerApiService.updateIssue(workspaceId, issueId, {
-          sprintId,
-        });
+        const updated = await TrackerApiService.updateIssue(
+          workspaceId,
+          issueId,
+          {
+            sprintId,
+          }
+        );
         setIssues(prev => prev.map(i => (i.id === issueId ? updated : i)));
         if (selectedIssue && selectedIssue.id === issueId) {
           setSelectedIssue(updated);
@@ -163,7 +182,10 @@ export const Component = () => {
           message: `${issueId} assigned to ${sprintId ? 'sprint' : 'backlog'}.`,
         });
       } catch {
-        notify.error({ title: 'Error', message: 'Failed to assign issue to sprint.' });
+        notify.error({
+          title: 'Error',
+          message: 'Failed to assign issue to sprint.',
+        });
       }
     },
     [workspaceId, selectedIssue]
@@ -176,9 +198,28 @@ export const Component = () => {
         <ViewTitle title="Project Tracker" />
       </ViewHeader>
       <ViewBody>
-        <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%', padding: '24px 32px', boxSizing: 'border-box', overflowY: 'auto' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            height: '100%',
+            width: '100%',
+            padding: '24px 32px',
+            boxSizing: 'border-box',
+            overflowY: 'auto',
+          }}
+        >
           {/* Header Controls */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 20,
+              flexWrap: 'wrap',
+              gap: 12,
+            }}
+          >
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <input
                 type="text"
@@ -189,7 +230,8 @@ export const Component = () => {
                   padding: '7px 14px',
                   borderRadius: 8,
                   border: '1px solid var(--affine-border-color, #27272a)',
-                  background: 'var(--affine-background-secondary-color, #18181b)',
+                  background:
+                    'var(--affine-background-secondary-color, #18181b)',
                   color: 'var(--affine-text-primary-color, #f4f4f5)',
                   fontSize: 13,
                   outline: 'none',
@@ -204,7 +246,8 @@ export const Component = () => {
                   padding: '7px 12px',
                   borderRadius: 8,
                   border: '1px solid var(--affine-border-color, #27272a)',
-                  background: 'var(--affine-background-secondary-color, #18181b)',
+                  background:
+                    'var(--affine-background-secondary-color, #18181b)',
                   color: 'var(--affine-text-primary-color, #f4f4f5)',
                   fontSize: 13,
                   outline: 'none',
@@ -224,7 +267,8 @@ export const Component = () => {
                   padding: '7px 12px',
                   borderRadius: 8,
                   border: '1px solid var(--affine-border-color, #27272a)',
-                  background: 'var(--affine-background-secondary-color, #18181b)',
+                  background:
+                    'var(--affine-background-secondary-color, #18181b)',
                   color: 'var(--affine-text-primary-color, #f4f4f5)',
                   fontSize: 13,
                   outline: 'none',
@@ -244,7 +288,8 @@ export const Component = () => {
               <div
                 style={{
                   display: 'inline-flex',
-                  background: 'var(--affine-background-secondary-color, #18181b)',
+                  background:
+                    'var(--affine-background-secondary-color, #18181b)',
                   borderRadius: 8,
                   padding: 3,
                   border: '1px solid var(--affine-border-color, #27272a)',
@@ -259,8 +304,14 @@ export const Component = () => {
                       padding: '5px 14px',
                       borderRadius: 6,
                       border: 'none',
-                      background: viewMode === tab ? 'var(--affine-primary-color, #3b82f6)' : 'transparent',
-                      color: viewMode === tab ? '#fff' : 'var(--affine-text-secondary-color, #a1a1aa)',
+                      background:
+                        viewMode === tab
+                          ? 'var(--affine-primary-color, #3b82f6)'
+                          : 'transparent',
+                      color:
+                        viewMode === tab
+                          ? '#fff'
+                          : 'var(--affine-text-secondary-color, #a1a1aa)',
                       fontSize: 12,
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -308,7 +359,9 @@ export const Component = () => {
                 gap: 12,
               }}
             >
-              <div style={{ fontWeight: 600, fontSize: 14 }}>Create Issue in Core Product</div>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>
+                Create Issue in Core Product
+              </div>
               <input
                 type="text"
                 placeholder="Issue title..."
@@ -340,7 +393,14 @@ export const Component = () => {
                   resize: 'none',
                 }}
               />
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                }}
+              >
                 <select
                   value={newStatus}
                   onChange={e => setNewStatus(e.target.value as any)}
@@ -348,7 +408,8 @@ export const Component = () => {
                     padding: '6px 10px',
                     borderRadius: 6,
                     border: '1px solid var(--affine-border-color, #27272a)',
-                    background: 'var(--affine-background-primary-color, #09090b)',
+                    background:
+                      'var(--affine-background-primary-color, #09090b)',
                     color: 'var(--affine-text-primary-color, #f4f4f5)',
                     fontSize: 12,
                   }}
@@ -367,7 +428,8 @@ export const Component = () => {
                     padding: '6px 10px',
                     borderRadius: 6,
                     border: '1px solid var(--affine-border-color, #27272a)',
-                    background: 'var(--affine-background-primary-color, #09090b)',
+                    background:
+                      'var(--affine-background-primary-color, #09090b)',
                     color: 'var(--affine-text-primary-color, #f4f4f5)',
                     fontSize: 12,
                   }}
@@ -386,7 +448,8 @@ export const Component = () => {
                     padding: '6px 10px',
                     borderRadius: 6,
                     border: '1px solid var(--affine-border-color, #27272a)',
-                    background: 'var(--affine-background-primary-color, #09090b)',
+                    background:
+                      'var(--affine-background-primary-color, #09090b)',
                     color: 'var(--affine-text-primary-color, #f4f4f5)',
                     fontSize: 12,
                   }}
@@ -405,13 +468,16 @@ export const Component = () => {
                   min={0}
                   max={50}
                   value={newEstimate}
-                  onChange={e => setNewEstimate(parseInt(e.target.value, 10) || 0)}
+                  onChange={e =>
+                    setNewEstimate(parseInt(e.target.value, 10) || 0)
+                  }
                   style={{
                     width: 70,
                     padding: '6px 10px',
                     borderRadius: 6,
                     border: '1px solid var(--affine-border-color, #27272a)',
-                    background: 'var(--affine-background-primary-color, #09090b)',
+                    background:
+                      'var(--affine-background-primary-color, #09090b)',
                     color: 'var(--affine-text-primary-color, #f4f4f5)',
                     fontSize: 12,
                   }}
@@ -425,7 +491,8 @@ export const Component = () => {
                     padding: '6px 10px',
                     borderRadius: 6,
                     border: '1px solid var(--affine-border-color, #27272a)',
-                    background: 'var(--affine-background-primary-color, #09090b)',
+                    background:
+                      'var(--affine-background-primary-color, #09090b)',
                     color: 'var(--affine-text-primary-color, #f4f4f5)',
                     fontSize: 12,
                   }}
@@ -449,7 +516,9 @@ export const Component = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={handleCreateIssue}
+                  onClick={() => {
+                    handleCreateIssue().catch(console.error);
+                  }}
                   style={{
                     padding: '6px 16px',
                     borderRadius: 6,
@@ -472,23 +541,31 @@ export const Component = () => {
             <KanbanBoard
               issues={filteredIssues}
               onSelectIssue={setSelectedIssue}
-              onStatusChange={handleStatusChange}
+              onStatusChange={(issueId, newStatus) => {
+                handleStatusChange(issueId, newStatus).catch(console.error);
+              }}
             />
           ) : viewMode === 'list' ? (
             <IssueListView
               issues={filteredIssues}
               onSelectIssue={setSelectedIssue}
-              onStatusChange={handleStatusChange}
+              onStatusChange={(issueId, newStatus) => {
+                handleStatusChange(issueId, newStatus).catch(console.error);
+              }}
             />
           ) : (
             <SprintManager
               workspaceId={workspaceId}
               sprints={sprints}
               issues={issues}
-              onSprintUpdated={s => setSprints(prev => prev.map(x => (x.id === s.id ? s : x)))}
+              onSprintUpdated={s =>
+                setSprints(prev => prev.map(x => (x.id === s.id ? s : x)))
+              }
               onSprintCreated={s => setSprints(prev => [...prev, s])}
               onSelectIssue={setSelectedIssue}
-              onAssignIssueToSprint={handleAssignIssueSprint}
+              onAssignIssueToSprint={(issueId, sprintId) => {
+                handleAssignIssueSprint(issueId, sprintId).catch(console.error);
+              }}
             />
           )}
 
