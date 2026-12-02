@@ -5556,7 +5556,12 @@ func (s *Server) handleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) Start() error {
 	addr := fmt.Sprintf(":%s", s.cfg.Port)
-	log.Printf("[Nexio Go Server] Starting on http://0.0.0.0%s (dual-stack)", addr)
+	displayAddr := fmt.Sprintf("http://0.0.0.0%s (dual-stack)", addr)
+	if s.cfg.Host != "" && s.cfg.Host != "0.0.0.0" {
+		addr = fmt.Sprintf("%s:%s", s.cfg.Host, s.cfg.Port)
+		displayAddr = fmt.Sprintf("http://%s", addr)
+	}
+	log.Printf("[Nexio Go Server] Starting on %s", displayAddr)
 	handler := corsMiddleware(s.mux)
 	handler = loggingMiddleware(handler)
 	return http.ListenAndServe(addr, handler)

@@ -308,6 +308,29 @@ function readConfigJSONOverrides(path: string) {
   return overrides;
 }
 
+/**
+ * Normalizes `server.path` so accidental full URLs (e.g. `https://app.example.com/sub`)
+ * or missing/trailing slashes become a valid Express subpath (`""` or `"/sub"`).
+ */
+export function normalizeServerPath(serverPath: string): string {
+  const trimmed = serverPath.trim();
+  if (!trimmed || trimmed === '/') {
+    return '';
+  }
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const pathname = new URL(trimmed).pathname.replace(/\/+$/, '');
+      return pathname === '/' ? '' : pathname;
+    } catch {
+      return '';
+    }
+  }
+
+  const clean = trimmed.replace(/^\/+|\/+$/g, '');
+  return clean ? `/${clean}` : '';
+}
+
 export function override(config: AppConfig, update: DeepPartial<AppConfig>) {
   Object.keys(update).forEach(module => {
     const moduleDescriptors = APP_CONFIG_DESCRIPTORS[module];
@@ -357,6 +380,10 @@ export function override(config: AppConfig, update: DeepPartial<AppConfig>) {
     };
 
     config[module as keyof AppConfig] = merge(moduleConfig, moduleOverrides);
+
+    if (module === 'server' && typeof config.server?.path === 'string') {
+      config.server.path = normalizeServerPath(config.server.path);
+    }
   });
 }
 
@@ -382,6 +409,14 @@ export function getDefaultConfig(): AppConfig {
         if (envValue) {
           defaultValue = parseEnvValue(envValue, parser);
         }
+      }
+
+      if (
+        module === 'server' &&
+        key === 'path' &&
+        typeof defaultValue === 'string'
+      ) {
+        defaultValue = normalizeServerPath(defaultValue);
       }
 
       const { success, error } = desc.validate(defaultValue);

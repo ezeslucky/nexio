@@ -11,6 +11,7 @@ export {
   ConfigFactory,
   defineModuleConfig,
   defineNativeModuleConfig,
+  normalizeServerPath,
   type JSONSchema,
   type NativeAppConfigDescriptor,
 } from './config';
