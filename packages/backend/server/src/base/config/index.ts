@@ -29,6 +29,7 @@ export { Config, ConfigFactory };
 export {
   defineModuleConfig,
   defineNativeModuleConfig,
+  normalizeServerPath,
   type JSONSchema,
   type NativeAppConfigDescriptor,
 } from './register';

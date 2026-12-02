@@ -4,7 +4,7 @@ import { createModule } from '../../../__tests__/create-module';
 import { InvalidAppConfig } from '../../error';
 import { Config } from '../config';
 import { ConfigFactory, ConfigModule } from '../index';
-import { override } from '../register';
+import { normalizeServerPath, override } from '../register';
 
 const module = await createModule();
 test.after.always(async () => {
@@ -217,4 +217,14 @@ test('should override with undefined fields', async t => {
   t.deepEqual(config.copilot.providers.unknown, {
     apiKey: '123',
   });
+});
+
+test('should normalize server.path safely', t => {
+  t.is(normalizeServerPath(''), '');
+  t.is(normalizeServerPath('/'), '');
+  t.is(normalizeServerPath('https://app.technexio.me'), '');
+  t.is(normalizeServerPath('https://app.technexio.me/'), '');
+  t.is(normalizeServerPath('https://app.technexio.me/nexio/'), '/nexio');
+  t.is(normalizeServerPath('nexio'), '/nexio');
+  t.is(normalizeServerPath('/nexio/'), '/nexio');
 });

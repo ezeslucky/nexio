@@ -111,5 +111,17 @@ echo "==> Running data migrations"
 cd /app
 SERVER_FLAVOR=script node packages/backend/server/dist/main.js run || true
 
-echo "==> [5/5] Starting Nexio server (serves API + built frontend on :${NEXIO_SERVER_PORT:-3010})"
+echo "==> [5/5] Starting Nexio Go engine + server (API + built frontend on :${NEXIO_SERVER_PORT:-3010})"
+export NEXIO_NATIVE_PORT="${NEXIO_NATIVE_PORT:-3015}"
+export NEXIO_GO_PORT="${NEXIO_GO_PORT:-3020}"
+export NEXIO_USE_GO_NATIVE="${NEXIO_USE_GO_NATIVE:-true}"
+
+if [ -x "/app/packages/backend/go-native/bin/nexio-native-go" ]; then
+  /app/packages/backend/go-native/bin/nexio-native-go >/tmp/nexio-native-go.log 2>&1 &
+fi
+
+if [ -x "/app/packages/backend/go-native/bin/nexio-server-go" ]; then
+  NEXIO_HOST=127.0.0.1 NEXIO_SERVER_PORT="$NEXIO_GO_PORT" /app/packages/backend/go-native/bin/nexio-server-go >/tmp/nexio-server-go.log 2>&1 &
+fi
+
 exec node packages/backend/server/dist/main.js

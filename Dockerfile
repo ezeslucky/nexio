@@ -1,3 +1,18 @@
+# ---------- go builder layer ----------
+FROM golang:1.26-bookworm AS go-builder
+
+WORKDIR /src
+ENV CGO_ENABLED=0
+ENV GOTOOLCHAIN=auto
+
+COPY packages/backend/go-native/go.mod packages/backend/go-native/go.sum ./
+RUN go mod download
+
+COPY packages/backend/go-native/ ./
+RUN mkdir -p /out \
+    && go build -ldflags="-s -w" -o /out/nexio-native-go ./cmd/daemon \
+    && go build -ldflags="-s -w" -o /out/nexio-server-go ./cmd/server
+
 # ---------- deps layer ----------
 FROM node:22-bookworm-slim AS deps
 
@@ -73,6 +88,7 @@ RUN rm -rf static \
               packages/backend/native/src \
               packages/backend/native/benchmark \
               packages/backend/native/fixtures \
+              packages/backend/go-native/bin/*.exe \
               .husky docs tools .devcontainer .vscode .qodo .github .codesandbox .cargo
 
 
@@ -108,6 +124,9 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 ENV NEXIO_PRO_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEObwJiTmbui7rkWfPJ7Lozvuy2Rcl\notcrb0V6dlS2ijKEShm7ZttTwQn08xzesdjX/\nAxpoR5X9yfoHkauIBuuMQ==\n-----END PUBLIC KEY-----"
 ENV NODE_ENV=production
 ENV NEXIO_SERVER_PORT=3010
+ENV NEXIO_NATIVE_PORT=3015
+ENV NEXIO_GO_PORT=3020
+ENV NEXIO_USE_GO_NATIVE=true
 
 ENV POSTGRES_USER=nexio
 ENV POSTGRES_PASSWORD=nexio
@@ -123,10 +142,15 @@ ENV MAILER_PORT=1025
 # Copy built application
 COPY --from=builder /app /app
 
+# Copy compiled Go binaries (native daemon + Huly workspace server)
+COPY --from=go-builder /out/ /app/packages/backend/go-native/bin/
+
 # Setup script
 COPY setup.sh /setup.sh
 
 RUN chmod +x /setup.sh \
+    && chmod +x /app/packages/backend/go-native/bin/nexio-native-go \
+    && chmod +x /app/packages/backend/go-native/bin/nexio-server-go \
     && mkdir -p /var/lib/postgresql/data \
     && chown -R postgres:postgres /var/lib/postgresql/data
 
