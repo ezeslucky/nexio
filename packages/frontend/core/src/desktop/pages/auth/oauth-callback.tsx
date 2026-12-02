@@ -95,7 +95,16 @@ export const Component = () => {
     auth
       .signInOauth(data.code, data.state, data.provider, data.clientNonce)
       .then(({ redirectUri }) => {
-        const destination = resolveOAuthRedirect(redirectUri, location.origin);
+        const targetRedirect =
+          !redirectUri ||
+          redirectUri === '/' ||
+          redirectUri.startsWith('/sign-in')
+            ? '/workspace'
+            : redirectUri;
+        const destination = resolveOAuthRedirect(
+          targetRedirect,
+          location.origin
+        );
 
         if (
           data.flow === 'popup' &&

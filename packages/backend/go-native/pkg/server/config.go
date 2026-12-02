@@ -19,6 +19,9 @@ func LoadConfig() Config {
 
 	port := os.Getenv("NEXIO_SERVER_PORT")
 	if port == "" {
+		port = os.Getenv("PORT")
+	}
+	if port == "" {
 		port = "3010"
 	}
 

@@ -81,7 +81,13 @@ export function OAuth({ redirectUrl }: { redirectUrl?: string }) {
             }
           }
         : async () => {
-            const redirectPath = redirectUrl || window.location.pathname || '/';
+            const redirectPath =
+              redirectUrl ||
+              (window.location.pathname.startsWith('/sign-in') ||
+              window.location.pathname.startsWith('/auth')
+                ? '/workspace'
+                : window.location.pathname) ||
+              '/workspace';
             try {
               // Preflight check
               const res = await auth.oauthPreflight(
