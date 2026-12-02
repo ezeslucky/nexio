@@ -37,8 +37,10 @@ export const SignIn = ({
   }, [error, t]);
 
   const handleClose = useCallback(() => {
+    const params = new URLSearchParams(searchParams);
+    params.set('guest', 'true');
     jumpToIndex(RouteLogic.REPLACE, {
-      search: searchParams.toString(),
+      search: params.toString(),
     });
   }, [jumpToIndex, searchParams]);
 
@@ -53,11 +55,13 @@ export const SignIn = ({
             replace: true,
           });
         } else {
-          handleClose();
+          navigate('/workspace', {
+            replace: true,
+          });
         }
       }
     },
-    [handleClose, navigate, redirectUrl]
+    [navigate, redirectUrl]
   );
 
   const initStep = server ? 'addSelfhosted' : 'signIn';

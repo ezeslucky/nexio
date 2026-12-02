@@ -105,7 +105,7 @@ export const SignInStep = ({
     });
     setIsMutating(true);
 
-    const redirectPath = state.redirectUrl || window.location.pathname || '/';
+    const redirectPath = state.redirectUrl || '/workspace';
 
     try {
       if (BUILD_CONFIG.isNative) {

@@ -57,6 +57,7 @@ export const Component = ({
   const loggedIn = useLiveData(
     authService.session.status$.map(s => s === 'authenticated')
   );
+  const sessionRevalidating = useLiveData(authService.session.isRevalidating$);
   const enableLocalWorkspace =
     useLiveData(
       defaultServerService.server.config$.selector(
@@ -113,6 +114,8 @@ export const Component = ({
     createCloudWorkspace,
   ]);
 
+  const guestMode = searchParams.get('guest') === 'true';
+
   useLayoutEffect(() => {
     if (!navigating) {
       return;
@@ -122,7 +125,16 @@ export const Component = ({
       return;
     }
 
-    if (!loggedIn) {
+    if (!loggedIn && !guestMode) {
+      if (sessionRevalidating) {
+        return;
+      }
+      localStorage.removeItem('last_workspace_id');
+      jumpToSignIn('/workspace', RouteLogic.REPLACE);
+      return;
+    }
+
+    if (!loggedIn && guestMode) {
       if (list.length === 0) {
         createLocalWorkspace();
         return;
@@ -169,6 +181,8 @@ export const Component = ({
     jumpToSignIn,
     listIsLoading,
     loggedIn,
+    guestMode,
+    sessionRevalidating,
     navigating,
     defaultIndexRoute,
   ]);
@@ -180,7 +194,12 @@ export const Component = ({
   }, [desktopApi]);
 
   useEffect(() => {
-    if (listIsLoading || list.length > 0 || !enableLocalWorkspace) {
+    if (
+      (!loggedIn && !guestMode) ||
+      listIsLoading ||
+      list.length > 0 ||
+      !enableLocalWorkspace
+    ) {
       return;
     }
 
@@ -210,6 +229,8 @@ export const Component = ({
         setCreating(false);
       });
   }, [
+    loggedIn,
+    guestMode,
     jumpToPage,
     openPage,
     workspacesService,
