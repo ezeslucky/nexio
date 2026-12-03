@@ -226,6 +226,35 @@ func (s *SqliteDocStorage) GetDocUpdates(docID string) ([]DocUpdate, error) {
 	return updates, nil
 }
 
+func (s *SqliteDocStorage) GetDocClocks(after *time.Time) (map[string]time.Time, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if after != nil {
+		rows, err = s.db.Query(`SELECT doc_id, timestamp FROM clocks WHERE timestamp > ?`, *after)
+	} else {
+		rows, err = s.db.Query(`SELECT doc_id, timestamp FROM clocks`)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	clocks := make(map[string]time.Time)
+	for rows.Next() {
+		var docID string
+		var ts time.Time
+		if err := rows.Scan(&docID, &ts); err != nil {
+			return nil, err
+		}
+		clocks[docID] = ts
+	}
+	return clocks, nil
+}
+
 func (s *SqliteDocStorage) DeleteDoc(docID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

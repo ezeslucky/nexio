@@ -1,11 +1,15 @@
 package server
 
 import (
+	"bufio"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
+	"math/big"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -410,6 +414,88 @@ type Server struct {
 	atsCandidates      map[string][]AtsCandidate
 	trackerGitHubMu    sync.RWMutex
 	trackerGitHubLinks map[string][]TrackerGitHubLink
+	cloudWorkspacesMu  sync.RWMutex
+	cloudWorkspaces    []CloudWorkspaceItem
+	sioMu              sync.RWMutex
+	sioSessions        map[string]*sioSession
+}
+
+type CloudWorkspaceItem struct {
+	ID        string `json:"id"`
+	OwnerID   string `json:"ownerId"`
+	Public    bool   `json:"public"`
+	Team      bool   `json:"team"`
+	CreatedAt string `json:"createdAt"`
+}
+
+func generateWorkspaceID() string {
+	const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+	b := make([]byte, 21)
+	max := big.NewInt(int64(len(alphabet)))
+	for i := range b {
+		n, err := rand.Int(rand.Reader, max)
+		if err != nil {
+			b[i] = alphabet[(time.Now().UnixNano()+int64(i))%int64(len(alphabet))]
+			continue
+		}
+		b[i] = alphabet[n.Int64()]
+	}
+	return string(b)
+}
+
+func (s *Server) createCloudWorkspace(ownerID string) CloudWorkspaceItem {
+	if ownerID == "" {
+		ownerID = "user-dev"
+	}
+	item := CloudWorkspaceItem{
+		ID:        generateWorkspaceID(),
+		OwnerID:   ownerID,
+		Public:    false,
+		Team:      false,
+		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+	}
+	s.cloudWorkspacesMu.Lock()
+	s.cloudWorkspaces = append(s.cloudWorkspaces, item)
+	s.cloudWorkspacesMu.Unlock()
+	return item
+}
+
+func (s *Server) deleteCloudWorkspace(id string) bool {
+	if id == "" {
+		return false
+	}
+	s.cloudWorkspacesMu.Lock()
+	defer s.cloudWorkspacesMu.Unlock()
+	for i, ws := range s.cloudWorkspaces {
+		if ws.ID == id {
+			s.cloudWorkspaces = append(s.cloudWorkspaces[:i], s.cloudWorkspaces[i+1:]...)
+			return true
+		}
+	}
+	return true
+}
+
+func (s *Server) listCloudWorkspaces(defaultOwnerID string) []map[string]any {
+	s.cloudWorkspacesMu.RLock()
+	defer s.cloudWorkspacesMu.RUnlock()
+	res := make([]map[string]any, 0, len(s.cloudWorkspaces))
+	for _, ws := range s.cloudWorkspaces {
+		ownerID := ws.OwnerID
+		if ownerID == "" {
+			ownerID = defaultOwnerID
+		}
+		res = append(res, map[string]any{
+			"__typename":  "WorkspaceType",
+			"id":          ws.ID,
+			"initialized": true,
+			"team":        ws.Team,
+			"owner": map[string]any{
+				"__typename": "UserType",
+				"id":         ownerID,
+			},
+		})
+	}
+	return res
 }
 
 func NewServer(cfg Config) *Server {
@@ -461,6 +547,16 @@ func NewServer(cfg Config) *Server {
 		crmDeals:           make(map[string][]CrmDeal),
 		atsCandidates:      make(map[string][]AtsCandidate),
 		trackerGitHubLinks: make(map[string][]TrackerGitHubLink),
+		sioSessions:        make(map[string]*sioSession),
+		cloudWorkspaces: []CloudWorkspaceItem{
+			{
+				ID:        "CBdG2zZTBOsRKKI03pxDm",
+				OwnerID:   "user-dev",
+				Public:    false,
+				Team:      false,
+				CreatedAt: time.Now().UTC().Format(time.RFC3339),
+			},
+		},
 	}
 
 	s.routes()
@@ -1577,33 +1673,7 @@ func (s *Server) handleTelemetry(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSocketIO(w http.ResponseWriter, r *http.Request) {
-	// Upgrade to WebSocket if requested
-	if strings.ToLower(r.Header.Get("Upgrade")) == "websocket" {
-		s.hub.HandleWS(w, r)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/plain; charset=UTF-8")
-	w.Header().Set("Cache-Control", "no-store")
-
-	sid := r.URL.Query().Get("sid")
-	if r.Method == http.MethodGet {
-		if sid == "" {
-			// Engine.IO handshake
-			newSid := fmt.Sprintf("eio_%d", time.Now().UnixNano())
-			handshake := fmt.Sprintf(`0{"sid":"%s","upgrades":["websocket"],"pingInterval":25000,"pingTimeout":20000,"maxPayload":1000000}`, newSid)
-			w.Write([]byte(handshake))
-			return
-		}
-		// Subsequent polling returns connect acknowledgment
-		w.Write([]byte("40"))
-		return
-	}
-
-	if r.Method == http.MethodPost {
-		w.Write([]byte("ok"))
-		return
-	}
+	s.serveSocketIO(w, r)
 }
 
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
@@ -1983,9 +2053,10 @@ func (s *Server) handleGraphQL(w http.ResponseWriter, r *http.Request) {
 				"avatarUrl":     u.AvatarURL,
 				"hasPassword":   u.HasPassword,
 				"emailVerified": u.EmailVerified,
-				"features":      u.Features,
-				"subscription":  nil,
-				"invoices":      []any{},
+				"features":         u.Features,
+				"subscription":     nil,
+				"invoices":         []any{},
+				"calendarAccounts": []any{},
 				"settings": map[string]any{
 					"__typename":             "UserSettingsType",
 					"receiveInvitationEmail": false,
@@ -2009,6 +2080,28 @@ func (s *Server) handleGraphQL(w http.ResponseWriter, r *http.Request) {
 					"limit":      1000,
 					"used":       0,
 					"resetAt":    time.Now().Add(24 * time.Hour).Format(time.RFC3339),
+				},
+				"quota": map[string]any{
+					"__typename":       "UserQuotaType",
+					"name":             "Pro",
+					"blobLimit":        104857600,
+					"storageQuota":     10737418240,
+					"usedStorageQuota": 0,
+					"historyPeriod":    2592000,
+					"memberLimit":      10,
+					"humanReadable": map[string]any{
+						"__typename":       "UserQuotaHumanReadableType",
+						"name":             "Pro",
+						"blobLimit":        "100 MB",
+						"storageQuota":     "10 GB",
+						"usedStorageQuota": "0 B",
+						"historyPeriod":    "30 days",
+						"memberLimit":      "10",
+					},
+				},
+				"quotaUsage": map[string]any{
+					"__typename":   "UserQuotaUsageType",
+					"storageQuota": 0,
 				},
 				"copilot": map[string]any{
 					"__typename": "UserCopilotType",
@@ -2084,7 +2177,34 @@ func (s *Server) handleGraphQL(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if strings.Contains(query, "workspace") || op == "getDocCreatedByUpdatedByList" || op == "getDocLastAccessedMembers" || op == "getWorkspace" || op == "getWorkspaceSubscription" || op == "getWorkspacePageMetaById" || op == "getWorkspacePublicById" || op == "getWorkspacePublicPages" {
+	if op == "createWorkspace" || strings.Contains(query, "createworkspace") {
+		ownerID := "user-dev"
+		if u != nil && u.ID != "" {
+			ownerID = u.ID
+		}
+		created := s.createCloudWorkspace(ownerID)
+		data["createWorkspace"] = map[string]any{
+			"__typename": "WorkspaceType",
+			"id":         created.ID,
+			"public":     created.Public,
+			"createdAt":  created.CreatedAt,
+		}
+	}
+
+	if op == "deleteWorkspace" || strings.Contains(query, "deleteworkspace") {
+		wsID := ""
+		if v, ok := req.Variables["id"].(string); ok && v != "" {
+			wsID = v
+		} else if v, ok := req.Variables["workspaceId"].(string); ok && v != "" {
+			wsID = v
+		}
+		data["deleteWorkspace"] = s.deleteCloudWorkspace(wsID)
+	}
+
+	isWorkspaceListOrLifecycle := op == "createWorkspace" || op == "deleteWorkspace" || op == "getWorkspaces" ||
+		strings.Contains(query, "createworkspace") || strings.Contains(query, "deleteworkspace")
+
+	if !isWorkspaceListOrLifecycle && (strings.Contains(query, "workspace") || op == "getDocCreatedByUpdatedByList" || op == "getDocLastAccessedMembers" || op == "getWorkspace" || op == "getWorkspaceSubscription" || op == "getWorkspacePageMetaById" || op == "getWorkspacePublicById" || op == "getWorkspacePublicPages") {
 		wsID := "CBdG2zZTBOsRKKI03pxDm"
 		if v, ok := req.Variables["workspaceId"].(string); ok && v != "" {
 			wsID = v
@@ -2096,6 +2216,7 @@ func (s *Server) handleGraphQL(w http.ResponseWriter, r *http.Request) {
 			"id":         wsID,
 			"public":     false,
 			"publicDocs": []any{},
+			"calendars":  []any{},
 			"docs": map[string]any{
 				"__typename": "DocConnection",
 				"totalCount": 0,
@@ -2153,20 +2274,10 @@ func (s *Server) handleGraphQL(w http.ResponseWriter, r *http.Request) {
 
 	if strings.Contains(query, "workspaces") || op == "getWorkspaces" {
 		ownerID := "user-dev"
-		if u != nil {
+		if u != nil && u.ID != "" {
 			ownerID = u.ID
 		}
-		data["workspaces"] = []any{
-			map[string]any{
-				"__typename":  "WorkspaceType",
-				"id":          "CBdG2zZTBOsRKKI03pxDm",
-				"initialized": true,
-				"team":        false,
-				"owner": map[string]any{
-					"id": ownerID,
-				},
-			},
-		}
+		data["workspaces"] = s.listCloudWorkspaces(ownerID)
 	}
 
 	if strings.Contains(query, "prices") {
@@ -2256,6 +2367,17 @@ func (lrw *loggingResponseWriter) Flush() {
 	if flusher, ok := lrw.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
 	}
+}
+
+func (lrw *loggingResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	if hijacker, ok := lrw.ResponseWriter.(http.Hijacker); ok {
+		return hijacker.Hijack()
+	}
+	return nil, nil, fmt.Errorf("underlying ResponseWriter does not implement http.Hijacker")
+}
+
+func (lrw *loggingResponseWriter) Unwrap() http.ResponseWriter {
+	return lrw.ResponseWriter
 }
 
 func loggingMiddleware(next http.Handler) http.Handler {
