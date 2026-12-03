@@ -52,7 +52,7 @@ export class CalendarStore extends Store {
       variables: { workspaceId: this.workspaceId },
       context: { signal },
     });
-    return data.workspace.calendars;
+    return data.workspace?.calendars ?? [];
   }
 
   async updateWorkspaceCalendars(items: WorkspaceCalendarItemInput[]) {
@@ -90,7 +90,7 @@ export class CalendarStore extends Store {
       },
       context: { signal },
     });
-    const calendars = data.workspace.calendars;
+    const calendars = data.workspace?.calendars ?? [];
     const calendar = calendars.find(item => item.id === workspaceCalendarId);
     return calendar?.events ?? [];
   }

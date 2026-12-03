@@ -1,4 +1,9 @@
-import { Button, IconButton, Modal } from '@nexio/component';
+import {
+  Button,
+  IconButton,
+  Modal,
+  startViewTransition,
+} from '@nexio/component';
 import { getStoreManager } from '@nexio/core/blocksuite/manager/store';
 import { useAsyncCallback } from '@nexio/core/components/hooks/nexio-async-hooks';
 import { useNavigateHelper } from '@nexio/core/components/hooks/use-navigate-helper';
@@ -659,24 +664,16 @@ export const ImportDialog = ({
   const { jumpToPage } = useNavigateHelper();
   const handleCreatedWorkspace = useCallback(
     (payload: { metadata: WorkspaceMetadata; defaultDocId?: string }) => {
-      if (document.startViewTransition) {
-        document.startViewTransition(() => {
-          if (payload.defaultDocId) {
-            jumpToPage(payload.metadata.id, payload.defaultDocId);
-          } else {
-            jumpToPage(payload.metadata.id, 'all');
-          }
-          return new Promise(resolve =>
-            setTimeout(resolve, 150)
-          ); /* start transition after 150ms */
-        });
-      } else {
+      startViewTransition(() => {
         if (payload.defaultDocId) {
           jumpToPage(payload.metadata.id, payload.defaultDocId);
         } else {
           jumpToPage(payload.metadata.id, 'all');
         }
-      }
+        return new Promise(resolve =>
+          setTimeout(resolve, 150)
+        ); /* start transition after 150ms */
+      });
     },
     [jumpToPage]
   );

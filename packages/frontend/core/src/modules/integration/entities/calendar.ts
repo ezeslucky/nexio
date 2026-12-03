@@ -71,7 +71,7 @@ export class CalendarIntegration extends Entity {
       }
     }
 
-    for (const item of workspaceCalendars[0]?.items ?? []) {
+    for (const item of workspaceCalendars?.[0]?.items ?? []) {
       const existing = subscriptionInfo.get(item.subscriptionId);
       if (!existing) continue;
       subscriptionInfo.set(item.subscriptionId, {
@@ -141,7 +141,8 @@ export class CalendarIntegration extends Entity {
   }
 
   async revalidateWorkspaceCalendars(signal?: AbortSignal) {
-    const calendars = await this.store.fetchWorkspaceCalendars(signal);
+    const calendars =
+      (await this.store.fetchWorkspaceCalendars(signal)) ?? [];
     this.workspaceCalendars$.setValue(calendars);
     return calendars;
   }
@@ -166,7 +167,7 @@ export class CalendarIntegration extends Entity {
   ) {
     const start = rangeStart.startOf('day');
     const end = rangeEnd.endOf('day');
-    const workspaceCalendarId = this.workspaceCalendars$.value[0]?.id;
+    const workspaceCalendarId = this.workspaceCalendars$.value?.[0]?.id;
     const next = new Map(this.eventsByDateMap$.value);
     let cursor = start;
     while (cursor.isBefore(end, 'day') || cursor.isSame(end, 'day')) {
