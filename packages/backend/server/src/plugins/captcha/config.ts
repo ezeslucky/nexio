@@ -21,14 +21,15 @@ declare module '../../base/guard' {
 defineModuleConfig('captcha', {
   enabled: {
     desc: 'Check captcha challenge when user authenticating the app.',
-    default: false,
+    env: 'CAPTCHA_ENABLED',
+    default: process.env.NODE_ENV === 'production',
   },
   config: {
     desc: 'The config for the captcha plugin.',
     default: {
       turnstile: {
-        secret: '',
-        siteKey: '',
+        secret: process.env.TURNSTILE_SECRET_KEY ?? '',
+        siteKey: process.env.TURNSTILE_SITE_KEY ?? '',
         action: 'auth-sign-in',
       },
       challenge: {

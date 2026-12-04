@@ -21,6 +21,14 @@ const clientProvider: Provider = {
 })
 export class PrismaModule {}
 export { PrismaFactory };
+export {
+  CLS_RLS_BYPASS,
+  CLS_RLS_USER_ID,
+  getCurrentRlsUserId,
+  setCurrentRlsUserId,
+  withRlsBypass,
+  withRlsScope,
+} from './rls';
 
 export type PrismaTransaction = Parameters<
   Parameters<PrismaClient['$transaction']>[0]

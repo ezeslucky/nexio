@@ -124,6 +124,12 @@ func (s *Server) deleteSIOSession(sid string) {
 }
 
 func (s *Server) serveSocketIO(w http.ResponseWriter, r *http.Request) {
+	u := s.getSessionUser(r)
+	if s.cfg.RequireAuth && u == nil {
+		writeJSONError(w, http.StatusUnauthorized, "AUTHENTICATION_REQUIRED", "Authentication required.")
+		return
+	}
+
 	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		if r.URL.Query().Get("workspace_id") != "" && r.URL.Query().Get("doc_id") != "" {
 			s.hub.HandleWS(w, r)
@@ -137,7 +143,6 @@ func (s *Server) serveSocketIO(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 
 	sid := r.URL.Query().Get("sid")
-	u := s.getSessionUser(r)
 
 	if r.Method == http.MethodGet {
 		if sid == "" {
@@ -204,14 +209,19 @@ func (s *Server) serveSocketIO(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSocketIOWS(w http.ResponseWriter, r *http.Request) {
+	sid := r.URL.Query().Get("sid")
+	u := s.getSessionUser(r)
+	if s.cfg.RequireAuth && u == nil {
+		writeJSONError(w, http.StatusUnauthorized, "AUTHENTICATION_REQUIRED", "Authentication required.")
+		return
+	}
+
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("[Socket.IO WS] Upgrade error: %v", err)
 		return
 	}
 
-	sid := r.URL.Query().Get("sid")
-	u := s.getSessionUser(r)
 	sess, isNew := s.getOrCreateSIOSession(sid, u)
 
 	defer func() {
@@ -359,10 +369,34 @@ func (s *Server) handleSocketIOEvent(u *UserInfo, eventName string, payload map[
 	case "realtime:request":
 		op, _ := payload["op"].(string)
 		input, _ := payload["input"].(map[string]any)
+		if wsID, _ := input["workspaceId"].(string); wsID != "" && s.cfg.RequireAuth && !s.hasWorkspaceAccess(u, wsID) {
+			return map[string]any{
+				"error": map[string]any{
+					"name":    "ACTION_FORBIDDEN",
+					"message": "Workspace access denied.",
+				},
+			}
+		}
 		return map[string]any{
 			"data": s.handleRealtimeRequest(u, op, input),
 		}
 	case "space:join-batch":
+		if s.cfg.RequireAuth {
+			if spaces, ok := payload["spaces"].([]any); ok {
+				for _, entry := range spaces {
+					if m, ok := entry.(map[string]any); ok {
+						if sid, _ := m["spaceId"].(string); sid != "" && !s.hasWorkspaceAccess(u, sid) {
+							return map[string]any{
+								"error": map[string]any{
+									"name":    "ACTION_FORBIDDEN",
+									"message": "Workspace access denied.",
+								},
+							}
+						}
+					}
+				}
+			}
+		}
 		return map[string]any{
 			"data": map[string]any{
 				"clientId": "go_" + randomHex(6),
@@ -371,6 +405,14 @@ func (s *Server) handleSocketIOEvent(u *UserInfo, eventName string, payload map[
 		}
 	case "space:load-doc-timestamps":
 		spaceID, _ := payload["spaceId"].(string)
+		if s.cfg.RequireAuth && !s.hasWorkspaceAccess(u, spaceID) {
+			return map[string]any{
+				"error": map[string]any{
+					"name":    "ACTION_FORBIDDEN",
+					"message": "Workspace access denied.",
+				},
+			}
+		}
 		storage, err := s.getStorage(spaceID)
 		if err != nil {
 			return map[string]any{
@@ -402,6 +444,14 @@ func (s *Server) handleSocketIOEvent(u *UserInfo, eventName string, payload map[
 	case "space:load-doc":
 		spaceID, _ := payload["spaceId"].(string)
 		docID, _ := payload["docId"].(string)
+		if s.cfg.RequireAuth && !s.hasWorkspaceAccess(u, spaceID) {
+			return map[string]any{
+				"error": map[string]any{
+					"name":    "ACTION_FORBIDDEN",
+					"message": "Workspace access denied.",
+				},
+			}
+		}
 		storage, err := s.getStorage(spaceID)
 		if err != nil {
 			return map[string]any{
@@ -441,6 +491,14 @@ func (s *Server) handleSocketIOEvent(u *UserInfo, eventName string, payload map[
 	case "space:push-doc-update":
 		spaceID, _ := payload["spaceId"].(string)
 		docID, _ := payload["docId"].(string)
+		if s.cfg.RequireAuth && !s.hasWorkspaceAccess(u, spaceID) {
+			return map[string]any{
+				"error": map[string]any{
+					"name":    "ACTION_FORBIDDEN",
+					"message": "Workspace access denied.",
+				},
+			}
+		}
 		encodedUpdate, _ := payload["update"].(string)
 		bin, err := base64.StdEncoding.DecodeString(encodedUpdate)
 		if err != nil {
@@ -477,6 +535,14 @@ func (s *Server) handleSocketIOEvent(u *UserInfo, eventName string, payload map[
 	case "space:delete-doc":
 		spaceID, _ := payload["spaceId"].(string)
 		docID, _ := payload["docId"].(string)
+		if s.cfg.RequireAuth && !s.hasWorkspaceAccess(u, spaceID) {
+			return map[string]any{
+				"error": map[string]any{
+					"name":    "ACTION_FORBIDDEN",
+					"message": "Workspace access denied.",
+				},
+			}
+		}
 		if storage, err := s.getStorage(spaceID); err == nil {
 			_ = storage.DeleteDoc(docID)
 		}

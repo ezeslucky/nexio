@@ -106,22 +106,35 @@ fi
 
 reassign_table_ownership
 
+# Ensure PostgreSQL Row-Level Security policies are active even if db push fallback ran
+if [ -f "/app/packages/backend/server/migrations/20261204000000_enable_row_level_security/migration.sql" ]; then
+  echo "==> Applying PostgreSQL Row-Level Security policies"
+  su postgres -c "psql -d $POSTGRES_DB -f /app/packages/backend/server/migrations/20261204000000_enable_row_level_security/migration.sql" >/tmp/rls_migrations.log 2>&1 || true
+fi
+
 # 3. Run application data migrations
 echo "==> Running data migrations"
 cd /app
 SERVER_FLAVOR=script node packages/backend/server/dist/main.js run || true
 
 echo "==> [5/5] Starting Nexio Go engine + server (API + built frontend on :${NEXIO_SERVER_PORT:-3010})"
+export NODE_ENV="${NODE_ENV:-production}"
+export NEXIO_ENV="${NEXIO_ENV:-production}"
+export CAPTCHA_ENABLED="${CAPTCHA_ENABLED:-true}"
 export NEXIO_NATIVE_PORT="${NEXIO_NATIVE_PORT:-3015}"
 export NEXIO_GO_PORT="${NEXIO_GO_PORT:-3020}"
 export NEXIO_USE_GO_NATIVE="${NEXIO_USE_GO_NATIVE:-true}"
+if [ -z "${NEXIO_INTERNAL_PROXY_SECRET:-}" ]; then
+  NEXIO_INTERNAL_PROXY_SECRET="$(node -e 'console.log(require("crypto").randomBytes(32).toString("hex"))')"
+  export NEXIO_INTERNAL_PROXY_SECRET
+fi
 
 if [ -x "/app/packages/backend/go-native/bin/nexio-native-go" ]; then
   /app/packages/backend/go-native/bin/nexio-native-go >/tmp/nexio-native-go.log 2>&1 &
 fi
 
 if [ -x "/app/packages/backend/go-native/bin/nexio-server-go" ]; then
-  NEXIO_HOST=127.0.0.1 NEXIO_SERVER_PORT="$NEXIO_GO_PORT" /app/packages/backend/go-native/bin/nexio-server-go >/tmp/nexio-server-go.log 2>&1 &
+  NEXIO_HOST=127.0.0.1 NEXIO_SERVER_PORT="$NEXIO_GO_PORT" NEXIO_REQUIRE_AUTH=true /app/packages/backend/go-native/bin/nexio-server-go >/tmp/nexio-server-go.log 2>&1 &
 fi
 
 exec node packages/backend/server/dist/main.js

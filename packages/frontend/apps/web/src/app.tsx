@@ -2,6 +2,7 @@ import { NexioContext } from '@nexio/core/components/context';
 import { AppContainer } from '@nexio/core/desktop/components/app-container';
 import { router } from '@nexio/core/desktop/router';
 import { configureCommonModules } from '@nexio/core/modules';
+import { ValidatorProvider } from '@nexio/core/modules/cloud';
 import { I18nProvider } from '@nexio/core/modules/i18n';
 import { LifecycleService } from '@nexio/core/modules/lifecycle';
 import {
@@ -20,6 +21,8 @@ import { Framework, FrameworkRoot, getCurrentStore } from '@toeverything/infra';
 import { OpClient } from '@toeverything/infra/op';
 import { Suspense } from 'react';
 import { RouterProvider } from 'react-router-dom';
+
+import { mintHashcashStamp } from './hashcash';
 
 const cache = createEmotionCache();
 
@@ -62,6 +65,11 @@ configureCommonModules(framework);
 configureBrowserWorkbenchModule(framework);
 configureLocalStorageStateStorageImpls(framework);
 configureBrowserWorkspaceFlavours(framework);
+framework.impl(ValidatorProvider, {
+  async validate(_challenge, resource) {
+    return mintHashcashStamp(resource, 20);
+  },
+});
 framework.impl(NbstoreProvider, {
   realtime: storeManagerClient.realtime,
   openStore(key, options) {

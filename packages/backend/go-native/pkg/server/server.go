@@ -418,6 +418,9 @@ type Server struct {
 	cloudWorkspaces    []CloudWorkspaceItem
 	sioMu              sync.RWMutex
 	sioSessions        map[string]*sioSession
+	limiter            *rateLimiter
+	captchaMu          sync.Mutex
+	captchaChallenges  map[string]captchaChallengeRecord
 }
 
 type CloudWorkspaceItem struct {
@@ -484,6 +487,9 @@ func (s *Server) listCloudWorkspaces(defaultOwnerID string) []map[string]any {
 		if ownerID == "" {
 			ownerID = defaultOwnerID
 		}
+		if s.cfg.RequireAuth && defaultOwnerID != "" && ownerID != defaultOwnerID {
+			continue
+		}
 		res = append(res, map[string]any{
 			"__typename":  "WorkspaceType",
 			"id":          ws.ID,
@@ -514,41 +520,14 @@ func NewServer(cfg Config) *Server {
 	}
 
 	authState := &AuthState{
-		loggedOut:   false,
+		loggedOut:   cfg.RequireAuth || cfg.Production,
 		defaultUser: defaultUser,
 		sessions:    make(map[string]UserInfo),
 	}
 
-	s := &Server{
-		cfg:              cfg,
-		pool:             pool,
-		hub:              hub,
-		mux:              http.NewServeMux(),
-		authState:        authState,
-		chatPrompts:      make(map[string]string),
-		workspaceModules: make(map[string]WorkspaceModuleSettings),
-		workspaceMembers: make(map[string][]WorkspaceMemberItem),
-		trackerProjects:  make(map[string][]TrackerProject),
-		trackerIssues:    make(map[string][]TrackerIssue),
-		trackerSprints:   make(map[string][]TrackerSprint),
-		trackerLabels:    make(map[string][]TrackerLabel),
-		chatChannels:     make(map[string][]ChatChannel),
-		chatMessages:     make(map[string][]ChatMessage),
-		chatDMs:          make(map[string][]DirectMessageConv),
-		chatTypingStatus: make(map[string]map[string]time.Time),
-		docVersions:      make(map[string][]DocVersionSnapshot),
-		docComments:      make(map[string][]DocComment),
-		docLinkedIssues:  make(map[string][]string),
-		officeRooms:      make(map[string][]OfficeRoom),
-		activityFeed:     make(map[string][]WorkspaceActivityItem),
-		notifications:    make(map[string][]WorkspaceNotification),
-		calendarEvents:   make(map[string][]CalendarEvent),
-		crmContacts:      make(map[string][]CrmContact),
-		crmDeals:           make(map[string][]CrmDeal),
-		atsCandidates:      make(map[string][]AtsCandidate),
-		trackerGitHubLinks: make(map[string][]TrackerGitHubLink),
-		sioSessions:        make(map[string]*sioSession),
-		cloudWorkspaces: []CloudWorkspaceItem{
+	var initialCloudWorkspaces []CloudWorkspaceItem
+	if !cfg.RequireAuth && !cfg.Production {
+		initialCloudWorkspaces = []CloudWorkspaceItem{
 			{
 				ID:        "CBdG2zZTBOsRKKI03pxDm",
 				OwnerID:   "user-dev",
@@ -556,7 +535,41 @@ func NewServer(cfg Config) *Server {
 				Team:      false,
 				CreatedAt: time.Now().UTC().Format(time.RFC3339),
 			},
-		},
+		}
+	}
+
+	s := &Server{
+		cfg:                cfg,
+		pool:               pool,
+		hub:                hub,
+		mux:                http.NewServeMux(),
+		authState:          authState,
+		chatPrompts:        make(map[string]string),
+		workspaceModules:   make(map[string]WorkspaceModuleSettings),
+		workspaceMembers:   make(map[string][]WorkspaceMemberItem),
+		trackerProjects:    make(map[string][]TrackerProject),
+		trackerIssues:      make(map[string][]TrackerIssue),
+		trackerSprints:     make(map[string][]TrackerSprint),
+		trackerLabels:      make(map[string][]TrackerLabel),
+		chatChannels:       make(map[string][]ChatChannel),
+		chatMessages:       make(map[string][]ChatMessage),
+		chatDMs:            make(map[string][]DirectMessageConv),
+		chatTypingStatus:   make(map[string]map[string]time.Time),
+		docVersions:        make(map[string][]DocVersionSnapshot),
+		docComments:        make(map[string][]DocComment),
+		docLinkedIssues:    make(map[string][]string),
+		officeRooms:        make(map[string][]OfficeRoom),
+		activityFeed:       make(map[string][]WorkspaceActivityItem),
+		notifications:      make(map[string][]WorkspaceNotification),
+		calendarEvents:     make(map[string][]CalendarEvent),
+		crmContacts:        make(map[string][]CrmContact),
+		crmDeals:           make(map[string][]CrmDeal),
+		atsCandidates:      make(map[string][]AtsCandidate),
+		trackerGitHubLinks: make(map[string][]TrackerGitHubLink),
+		sioSessions:        make(map[string]*sioSession),
+		limiter:            newRateLimiter(),
+		captchaChallenges:  make(map[string]captchaChallengeRecord),
+		cloudWorkspaces:    initialCloudWorkspaces,
 	}
 
 	s.routes()
@@ -592,16 +605,18 @@ func (s *Server) routes() {
 		s.mux.HandleFunc("POST "+prefix+"/preflight", s.handlePreflight)
 		s.mux.HandleFunc("GET "+prefix+"/preflight", s.handlePreflight)
 		s.mux.HandleFunc("GET "+prefix+"/session", s.handleSession)
-		s.mux.HandleFunc("GET "+prefix+"/methods", s.handleMethods)
+		s.mux.HandleFunc("GET "+prefix+"/methods", s.requireAuth(s.handleMethods))
 		s.mux.HandleFunc("POST "+prefix+"/sign-in", s.handleSignIn)
-		s.mux.HandleFunc("POST "+prefix+"/sign-out", s.handleSignOut)
+		s.mux.HandleFunc("POST "+prefix+"/sign-out", s.requireAuth(s.handleSignOut))
 		s.mux.HandleFunc("POST "+prefix+"/magic-link", s.handleMagicLink)
+		s.mux.HandleFunc("GET "+prefix+"/captcha", s.handleCaptcha)
 		s.mux.HandleFunc("POST "+prefix+"/captcha", s.handleCaptcha)
-		s.mux.HandleFunc("GET "+prefix+"/sessions", s.handleListSessions)
-		s.mux.HandleFunc("POST "+prefix+"/sessions/revoke-all", s.handleRevokeAllSessions)
-		s.mux.HandleFunc("DELETE "+prefix+"/sessions/{id}", s.handleRevokeSession)
+		s.mux.HandleFunc("GET "+prefix+"/sessions", s.requireAuth(s.handleListSessions))
+		s.mux.HandleFunc("POST "+prefix+"/sessions/revoke-all", s.requireAuth(s.handleRevokeAllSessions))
+		s.mux.HandleFunc("DELETE "+prefix+"/sessions/{id}", s.requireAuth(s.handleRevokeSession))
 		s.mux.HandleFunc("POST "+prefix+"/verify", s.handleVerifyToken)
 		s.mux.HandleFunc("POST "+prefix+"/open-app/sign-in", s.handleSignIn)
+		s.mux.HandleFunc("POST "+prefix+"/open-app/sign-in-code", s.requireAuth(s.handleOpenAppSignInCode))
 	}
 
 	// OAuth Endpoints
@@ -620,102 +635,102 @@ func (s *Server) routes() {
 
 	// Workspace Endpoints (both /api/workspaces and /api/v1/workspaces)
 	for _, prefix := range []string{"/api/workspaces", "/api/v1/workspaces"} {
-		s.mux.HandleFunc("POST "+prefix+"/init", s.handleWorkspaceInit)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/modules", s.handleGetWorkspaceModules)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/modules", s.handleUpdateWorkspaceModules)
-		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/modules", s.handleUpdateWorkspaceModules)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/members", s.handleGetWorkspaceMembers)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/members/invite", s.handleInviteWorkspaceMember)
-		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/members/{user_id}", s.handleUpdateWorkspaceMember)
-		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/members/{user_id}", s.handleDeleteWorkspaceMember)
+		s.mux.HandleFunc("POST "+prefix+"/init", s.requireAuth(s.handleWorkspaceInit))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/modules", s.requireWorkspaceAuth(s.handleGetWorkspaceModules))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/modules", s.requireWorkspaceAuth(s.handleUpdateWorkspaceModules))
+		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/modules", s.requireWorkspaceAuth(s.handleUpdateWorkspaceModules))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/members", s.requireWorkspaceAuth(s.handleGetWorkspaceMembers))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/members/invite", s.requireWorkspaceAuth(s.handleInviteWorkspaceMember))
+		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/members/{user_id}", s.requireWorkspaceAuth(s.handleUpdateWorkspaceMember))
+		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/members/{user_id}", s.requireWorkspaceAuth(s.handleDeleteWorkspaceMember))
 		// Tracker Projects & Issues
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/projects", s.handleGetTrackerProjects)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/projects", s.handleCreateTrackerProject)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/issues", s.handleGetTrackerIssues)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/issues", s.handleCreateTrackerIssue)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/issues/{issue_id}", s.handleGetTrackerIssueDetail)
-		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/issues/{issue_id}", s.handleUpdateTrackerIssue)
-		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/issues/{issue_id}", s.handleDeleteTrackerIssue)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/issues/{issue_id}/comments", s.handleAddTrackerComment)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/issues/{issue_id}/timelogs", s.handleGetIssueTimeLogs)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/issues/{issue_id}/timelogs", s.handleCreateIssueTimeLog)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/timelogs", s.handleGetWorkspaceTimeLogs)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/sprints", s.handleGetTrackerSprints)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/sprints", s.handleCreateTrackerSprint)
-		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/sprints/{sprint_id}", s.handleUpdateTrackerSprint)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/labels", s.handleGetTrackerLabels)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/labels", s.handleCreateTrackerLabel)
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/projects", s.requireWorkspaceAuth(s.handleGetTrackerProjects))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/projects", s.requireWorkspaceAuth(s.handleCreateTrackerProject))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/issues", s.requireWorkspaceAuth(s.handleGetTrackerIssues))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/issues", s.requireWorkspaceAuth(s.handleCreateTrackerIssue))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/issues/{issue_id}", s.requireWorkspaceAuth(s.handleGetTrackerIssueDetail))
+		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/issues/{issue_id}", s.requireWorkspaceAuth(s.handleUpdateTrackerIssue))
+		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/issues/{issue_id}", s.requireWorkspaceAuth(s.handleDeleteTrackerIssue))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/issues/{issue_id}/comments", s.requireWorkspaceAuth(s.handleAddTrackerComment))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/issues/{issue_id}/timelogs", s.requireWorkspaceAuth(s.handleGetIssueTimeLogs))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/issues/{issue_id}/timelogs", s.requireWorkspaceAuth(s.handleCreateIssueTimeLog))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/timelogs", s.requireWorkspaceAuth(s.handleGetWorkspaceTimeLogs))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/sprints", s.requireWorkspaceAuth(s.handleGetTrackerSprints))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/sprints", s.requireWorkspaceAuth(s.handleCreateTrackerSprint))
+		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/sprints/{sprint_id}", s.requireWorkspaceAuth(s.handleUpdateTrackerSprint))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/labels", s.requireWorkspaceAuth(s.handleGetTrackerLabels))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/labels", s.requireWorkspaceAuth(s.handleCreateTrackerLabel))
 		// Chat Channels, Messages, Threads & DMs
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/channels", s.handleGetChatChannels)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/channels", s.handleCreateChatChannel)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/channels/{channel_id}/messages", s.handleGetChannelMessages)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/channels/{channel_id}/messages", s.handlePostChannelMessage)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/messages/{message_id}/thread", s.handleGetMessageThread)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/messages/{message_id}/reactions", s.handleToggleMessageReaction)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/dms", s.handleGetDirectMessages)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/dms", s.handleCreateDirectMessage)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/chat/typing", s.handleChatTyping)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/chat/typing", s.handleGetChatTyping)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/docs/{doc_id}", s.handleGetDoc)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/docs/{doc_id}/update", s.handlePushDocUpdate)
-		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/docs/{doc_id}", s.handleDeleteDoc)
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/channels", s.requireWorkspaceAuth(s.handleGetChatChannels))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/channels", s.requireWorkspaceAuth(s.handleCreateChatChannel))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/channels/{channel_id}/messages", s.requireWorkspaceAuth(s.handleGetChannelMessages))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/channels/{channel_id}/messages", s.requireWorkspaceAuth(s.handlePostChannelMessage))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/messages/{message_id}/thread", s.requireWorkspaceAuth(s.handleGetMessageThread))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/messages/{message_id}/reactions", s.requireWorkspaceAuth(s.handleToggleMessageReaction))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/dms", s.requireWorkspaceAuth(s.handleGetDirectMessages))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/dms", s.requireWorkspaceAuth(s.handleCreateDirectMessage))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/chat/typing", s.requireWorkspaceAuth(s.handleChatTyping))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/chat/typing", s.requireWorkspaceAuth(s.handleGetChatTyping))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/docs/{doc_id}", s.requireWorkspaceAuth(s.handleGetDoc))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/docs/{doc_id}/update", s.requireWorkspaceAuth(s.handlePushDocUpdate))
+		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/docs/{doc_id}", s.requireWorkspaceAuth(s.handleDeleteDoc))
 		// Collaborative Documents: Version History, Comments & Issue Linking
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/docs/{doc_id}/linked-issues", s.handleGetDocLinkedIssues)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/docs/{doc_id}/linked-issues", s.handleLinkDocIssue)
-		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/docs/{doc_id}/linked-issues/{issue_id}", s.handleUnlinkDocIssue)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/docs/{doc_id}/versions", s.handleGetDocVersions)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/docs/{doc_id}/versions", s.handleCreateDocVersion)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/docs/{doc_id}/versions/{version_id}/restore", s.handleRestoreDocVersion)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/docs/{doc_id}/comments", s.handleGetDocComments)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/docs/{doc_id}/comments", s.handleCreateDocComment)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/docs/{doc_id}/comments/{comment_id}/replies", s.handleReplyDocComment)
-		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/docs/{doc_id}/comments/{comment_id}/resolve", s.handleResolveDocComment)
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/docs/{doc_id}/linked-issues", s.requireWorkspaceAuth(s.handleGetDocLinkedIssues))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/docs/{doc_id}/linked-issues", s.requireWorkspaceAuth(s.handleLinkDocIssue))
+		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/docs/{doc_id}/linked-issues/{issue_id}", s.requireWorkspaceAuth(s.handleUnlinkDocIssue))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/docs/{doc_id}/versions", s.requireWorkspaceAuth(s.handleGetDocVersions))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/docs/{doc_id}/versions", s.requireWorkspaceAuth(s.handleCreateDocVersion))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/docs/{doc_id}/versions/{version_id}/restore", s.requireWorkspaceAuth(s.handleRestoreDocVersion))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/docs/{doc_id}/comments", s.requireWorkspaceAuth(s.handleGetDocComments))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/docs/{doc_id}/comments", s.requireWorkspaceAuth(s.handleCreateDocComment))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/docs/{doc_id}/comments/{comment_id}/replies", s.requireWorkspaceAuth(s.handleReplyDocComment))
+		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/docs/{doc_id}/comments/{comment_id}/resolve", s.requireWorkspaceAuth(s.handleResolveDocComment))
 
 		// Virtual Office (Phase 5: Rooms, Presence, Signaling & Media State)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/office/rooms", s.handleGetOfficeRooms)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/office/rooms", s.handleCreateOfficeRoom)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/office/rooms/{room_id}/join", s.handleJoinOfficeRoom)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/office/rooms/{room_id}/leave", s.handleLeaveOfficeRoom)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/office/rooms/{room_id}/media-state", s.handleUpdateOfficeMediaState)
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/office/rooms", s.requireWorkspaceAuth(s.handleGetOfficeRooms))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/office/rooms", s.requireWorkspaceAuth(s.handleCreateOfficeRoom))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/office/rooms/{room_id}/join", s.requireWorkspaceAuth(s.handleJoinOfficeRoom))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/office/rooms/{room_id}/leave", s.requireWorkspaceAuth(s.handleLeaveOfficeRoom))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/office/rooms/{room_id}/media-state", s.requireWorkspaceAuth(s.handleUpdateOfficeMediaState))
 
 		// Cross-Feature Extras (Phase 6: Global Search, Activity Feed, Notification Center)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/search", s.handleGlobalSearch)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/activity", s.handleGetActivityFeed)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/activity", s.handlePostActivity)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/notifications", s.handleGetNotifications)
-		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/notifications/{notification_id}/read", s.handleMarkNotificationRead)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/notifications/read-all", s.handleMarkAllNotificationsRead)
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/search", s.requireWorkspaceAuth(s.handleGlobalSearch))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/activity", s.requireWorkspaceAuth(s.handleGetActivityFeed))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/activity", s.requireWorkspaceAuth(s.handlePostActivity))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/notifications", s.requireWorkspaceAuth(s.handleGetNotifications))
+		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/notifications/{notification_id}/read", s.requireWorkspaceAuth(s.handleMarkNotificationRead))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/notifications/read-all", s.requireWorkspaceAuth(s.handleMarkAllNotificationsRead))
 
 		// Calendar & Scheduling (Batch 2: Team Schedules, Deadlines & Room Meetings)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/calendar/events", s.handleGetCalendarEvents)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/calendar/events", s.handleCreateCalendarEvent)
-		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/calendar/events/{event_id}", s.handleUpdateCalendarEvent)
-		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/calendar/events/{event_id}", s.handleDeleteCalendarEvent)
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/calendar/events", s.requireWorkspaceAuth(s.handleGetCalendarEvents))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/calendar/events", s.requireWorkspaceAuth(s.handleCreateCalendarEvent))
+		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/calendar/events/{event_id}", s.requireWorkspaceAuth(s.handleUpdateCalendarEvent))
+		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/calendar/events/{event_id}", s.requireWorkspaceAuth(s.handleDeleteCalendarEvent))
 
 		// CRM & ATS Pipelines (Batch 3: Sales Deals, Contacts & Candidate Evaluations)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/crm/contacts", s.handleGetCrmContacts)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/crm/contacts", s.handleCreateCrmContact)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/crm/deals", s.handleGetCrmDeals)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/crm/deals", s.handleCreateCrmDeal)
-		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/crm/deals/{deal_id}", s.handleUpdateCrmDeal)
-		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/crm/deals/{deal_id}", s.handleDeleteCrmDeal)
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/crm/contacts", s.requireWorkspaceAuth(s.handleGetCrmContacts))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/crm/contacts", s.requireWorkspaceAuth(s.handleCreateCrmContact))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/crm/deals", s.requireWorkspaceAuth(s.handleGetCrmDeals))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/crm/deals", s.requireWorkspaceAuth(s.handleCreateCrmDeal))
+		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/crm/deals/{deal_id}", s.requireWorkspaceAuth(s.handleUpdateCrmDeal))
+		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/crm/deals/{deal_id}", s.requireWorkspaceAuth(s.handleDeleteCrmDeal))
 
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/ats/candidates", s.handleGetAtsCandidates)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/ats/candidates", s.handleCreateAtsCandidate)
-		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/ats/candidates/{candidate_id}", s.handleUpdateAtsCandidate)
-		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/ats/candidates/{candidate_id}", s.handleDeleteAtsCandidate)
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/ats/candidates", s.requireWorkspaceAuth(s.handleGetAtsCandidates))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/ats/candidates", s.requireWorkspaceAuth(s.handleCreateAtsCandidate))
+		s.mux.HandleFunc("PATCH "+prefix+"/{workspace_id}/ats/candidates/{candidate_id}", s.requireWorkspaceAuth(s.handleUpdateAtsCandidate))
+		s.mux.HandleFunc("DELETE "+prefix+"/{workspace_id}/ats/candidates/{candidate_id}", s.requireWorkspaceAuth(s.handleDeleteAtsCandidate))
 
 		// GitHub Two-Way Sync (Batch 4: Webhooks, PR & Commit Linking)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/issues/{issue_id}/github", s.handleGetIssueGitHubLinks)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/issues/{issue_id}/github", s.handleLinkIssueGitHubItem)
-		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/integrations/github/webhook", s.handleGitHubWebhook)
-		s.mux.HandleFunc("PUT "+prefix+"/{workspace_id}/blobs/{key}", s.handlePutBlob)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/blobs/{key}", s.handleGetBlob)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/blobs/v1/{key}", s.handleGetBlob)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/blob-manifest/v1", s.handleBlobManifest)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/readable-blob-manifest/v1", s.handleBlobManifest)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/public-docs/{doc_id}", s.handleGetDoc)
-		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/public-docs/{doc_id}/root-doc", s.handleGetDoc)
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/issues/{issue_id}/github", s.requireWorkspaceAuth(s.handleGetIssueGitHubLinks))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/issues/{issue_id}/github", s.requireWorkspaceAuth(s.handleLinkIssueGitHubItem))
+		s.mux.HandleFunc("POST "+prefix+"/{workspace_id}/integrations/github/webhook", s.requireWorkspaceAuth(s.handleGitHubWebhook))
+		s.mux.HandleFunc("PUT "+prefix+"/{workspace_id}/blobs/{key}", s.requireWorkspaceAuth(s.handlePutBlob))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/blobs/{key}", s.requireWorkspaceAuth(s.handleGetBlob))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/blobs/v1/{key}", s.requireWorkspaceAuth(s.handleGetBlob))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/blob-manifest/v1", s.requireWorkspaceAuth(s.handleBlobManifest))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/readable-blob-manifest/v1", s.requireWorkspaceAuth(s.handleBlobManifest))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/public-docs/{doc_id}", s.requireWorkspaceAuth(s.handleGetDoc))
+		s.mux.HandleFunc("GET "+prefix+"/{workspace_id}/public-docs/{doc_id}/root-doc", s.requireWorkspaceAuth(s.handleGetDoc))
 	}
 
 	// Telemetry Endpoints
@@ -727,10 +742,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/socket.io/", s.handleSocketIO)
 
 	// AI & Tokenizer
-	s.mux.HandleFunc("POST /api/v1/ai/tokenizer/count", s.handleTokenCount)
+	s.mux.HandleFunc("POST /api/v1/ai/tokenizer/count", s.requireAuth(s.handleTokenCount))
 
 	// Copilot AI Core Endpoints (Phase 1)
-	s.mux.HandleFunc("GET /api/copilot/models", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/models", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"models": []map[string]any{
@@ -818,19 +833,19 @@ func (s *Server) routes() {
 				"name": "Auto (Intelligent Router)",
 			},
 		})
-	})
+	}))
 
 	// Copilot SSE Streaming Endpoints
 	for _, prefix := range []string{"/api/copilot", "/api/v1/copilot"} {
-		s.mux.HandleFunc("GET "+prefix+"/chat/{sessionId}/stream-object", s.handleCopilotChatStream)
-		s.mux.HandleFunc("GET "+prefix+"/chat/{sessionId}/stream", s.handleCopilotChatStream)
-		s.mux.HandleFunc("GET "+prefix+"/actions/{sessionId}/stream", s.handleCopilotChatStream)
-		s.mux.HandleFunc("POST "+prefix+"/chat/{sessionId}/stream-object", s.handleCopilotChatStream)
-		s.mux.HandleFunc("POST "+prefix+"/chat/{sessionId}/stream", s.handleCopilotChatStream)
-		s.mux.HandleFunc("POST "+prefix+"/actions/{sessionId}/stream", s.handleCopilotChatStream)
+		s.mux.HandleFunc("GET "+prefix+"/chat/{sessionId}/stream-object", s.requireAuth(s.handleCopilotChatStream))
+		s.mux.HandleFunc("GET "+prefix+"/chat/{sessionId}/stream", s.requireAuth(s.handleCopilotChatStream))
+		s.mux.HandleFunc("GET "+prefix+"/actions/{sessionId}/stream", s.requireAuth(s.handleCopilotChatStream))
+		s.mux.HandleFunc("POST "+prefix+"/chat/{sessionId}/stream-object", s.requireAuth(s.handleCopilotChatStream))
+		s.mux.HandleFunc("POST "+prefix+"/chat/{sessionId}/stream", s.requireAuth(s.handleCopilotChatStream))
+		s.mux.HandleFunc("POST "+prefix+"/actions/{sessionId}/stream", s.requireAuth(s.handleCopilotChatStream))
 	}
 
-	s.mux.HandleFunc("POST /api/copilot/route", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("POST /api/copilot/route", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Prompt         string `json:"prompt"`
 			RequestedModel string `json:"requestedModel"`
@@ -862,26 +877,26 @@ func (s *Server) routes() {
 				"gpt-4o-mini",
 			},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("GET /api/copilot/credits", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/credits", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"balance":      1000,
 			"lifetimeUsed": 0,
 			"transactions": []any{},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("GET /api/copilot/byok", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/byok", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"keys": []any{},
 		})
-	})
+	}))
 
 	// Agents & Sub-agents (Phase 2)
-	s.mux.HandleFunc("GET /api/copilot/agents", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/agents", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"agents": []map[string]any{
@@ -917,9 +932,9 @@ func (s *Server) routes() {
 				},
 			},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("POST /api/copilot/agents", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("POST /api/copilot/agents", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Name             string   `json:"name"`
 			Description      string   `json:"description"`
@@ -942,16 +957,16 @@ func (s *Server) routes() {
 				"subAgents":        req.SubAgents,
 			},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("GET /api/copilot/tasks", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/tasks", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"tasks": []any{},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("POST /api/copilot/tasks/{id}/approve", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("POST /api/copilot/tasks/{id}/approve", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"success": true,
@@ -960,9 +975,9 @@ func (s *Server) routes() {
 				"status":       "done",
 			},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("POST /api/copilot/tasks/{id}/reject", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("POST /api/copilot/tasks/{id}/reject", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"success": true,
@@ -971,10 +986,10 @@ func (s *Server) routes() {
 				"status":       "done",
 			},
 		})
-	})
+	}))
 
 	// Skills & MCP Endpoints (Phase 3)
-	s.mux.HandleFunc("GET /api/copilot/skills", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/skills", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"skills": []map[string]any{
@@ -1024,9 +1039,9 @@ func (s *Server) routes() {
 				},
 			},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("POST /api/copilot/skills", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("POST /api/copilot/skills", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Name        string `json:"name"`
 			Slug        string `json:"slug"`
@@ -1046,9 +1061,9 @@ func (s *Server) routes() {
 				"content":     req.Content,
 			},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("POST /api/copilot/skills/execute", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("POST /api/copilot/skills/execute", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Slug  string `json:"slug"`
 			Input string `json:"input"`
@@ -1061,9 +1076,9 @@ func (s *Server) routes() {
 			"costCredits": 5,
 			"output":      fmt.Sprintf("[Executed Skill /%s]\n\nProcessed successfully with input: %s", req.Slug, req.Input),
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("GET /api/copilot/mcp/server/tools", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/mcp/server/tools", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"tools": []map[string]any{
@@ -1075,16 +1090,16 @@ func (s *Server) routes() {
 				{"name": "nexio_list_databases", "description": "List database tables"},
 			},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("GET /api/copilot/mcp/server/connections", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/mcp/server/connections", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"connections": []any{},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("POST /api/copilot/mcp/server/tokens", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("POST /api/copilot/mcp/server/tokens", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			ClientName string `json:"clientName"`
 		}
@@ -1098,24 +1113,24 @@ func (s *Server) routes() {
 			"tokenMask":  "nx_mcp_••••" + raw[len(raw)-6:],
 			"rawToken":   raw,
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("GET /api/copilot/mcp/client/servers", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/mcp/client/servers", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"servers": []any{},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("GET /api/copilot/mcp/client/confirmations", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/mcp/client/confirmations", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"confirmations": []any{},
 		})
-	})
+	}))
 
 	// Phase 4: Control & Safety Endpoints
-	s.mux.HandleFunc("GET /api/copilot/command-center/overview", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/command-center/overview", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"totalRequests":     42,
@@ -1133,9 +1148,9 @@ func (s *Server) routes() {
 				{"target": "sys-architect", "requests": 4, "credits": 40},
 			},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("GET /api/copilot/command-center/limits", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/command-center/limits", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"monthlyCreditLimit":    5000,
@@ -1147,14 +1162,14 @@ func (s *Server) routes() {
 			"isAlertTriggered":      false,
 			"hardLimitEnabled":      true,
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("POST /api/copilot/command-center/limits", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("POST /api/copilot/command-center/limits", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"success": true})
-	})
+	}))
 
-	s.mux.HandleFunc("GET /api/copilot/command-center/policies", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/command-center/policies", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"allowedModels": []string{"auto", "gpt-4o", "gpt-4o-mini", "claude-3-5-sonnet", "gemini-1.5-flash"},
@@ -1162,14 +1177,14 @@ func (s *Server) routes() {
 			"maxCreditPerRequest": 100,
 			"requireApprovalForAgents": false,
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("POST /api/copilot/command-center/policies", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("POST /api/copilot/command-center/policies", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"success": true})
-	})
+	}))
 
-	s.mux.HandleFunc("GET /api/copilot/documents/{id}/history", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/documents/{id}/history", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"history": []map[string]any{
@@ -1191,9 +1206,9 @@ func (s *Server) routes() {
 				},
 			},
 		})
-	})
+	}))
 
-	s.mux.HandleFunc("GET /api/copilot/databases/{id}/permissions", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /api/copilot/databases/{id}/permissions", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"permissions": []map[string]any{
@@ -1209,10 +1224,14 @@ func (s *Server) routes() {
 				},
 			},
 		})
-	})
+	}))
 
-	// Security & Hashcash
-	s.mux.HandleFunc("POST /api/v1/security/hashcash/mint", func(w http.ResponseWriter, r *http.Request) {
+	// Security & Hashcash (never expose server-side PoW minting in production)
+	s.mux.HandleFunc("POST /api/v1/security/hashcash/mint", s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.Production {
+			writeJSONError(w, http.StatusForbidden, "ACTION_FORBIDDEN", "Endpoint disabled in production.")
+			return
+		}
 		var req struct {
 			Resource string `json:"resource"`
 			Bits     uint32 `json:"bits"`
@@ -1224,10 +1243,10 @@ func (s *Server) routes() {
 		stamp := hashcash.MintChallengeResponse(req.Resource, req.Bits)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"stamp": stamp})
-	})
+	}))
 
 	// Realtime WebSocket Collaboration
-	s.mux.HandleFunc("GET /ws", s.hub.HandleWS)
+	s.mux.HandleFunc("GET /ws", s.requireAuth(s.hub.HandleWS))
 
 	// GraphQL Gateway
 	s.mux.HandleFunc("/graphql", s.handleGraphQL)
@@ -1245,13 +1264,26 @@ func (s *Server) getStorage(workspaceID string) (*nbstore.SqliteDocStorage, erro
 }
 
 func (s *Server) getSessionUser(r *http.Request) *UserInfo {
-	s.authState.mu.RLock()
-	defer s.authState.mu.RUnlock()
-
-	if s.authState.loggedOut {
-		return nil
+	if s.isTrustedInternalProxy(r) {
+		if proxyUserID := strings.TrimSpace(r.Header.Get("X-Nexio-User-Id")); proxyUserID != "" {
+			name := strings.TrimSpace(r.Header.Get("X-Nexio-User-Name"))
+			if name == "" {
+				name = proxyUserID
+			}
+			email := strings.TrimSpace(r.Header.Get("X-Nexio-User-Email"))
+			return &UserInfo{
+				ID:            proxyUserID,
+				Name:          name,
+				Email:         email,
+				EmailVerified: true,
+				HasPassword:   true,
+				Features:      []string{},
+			}
+		}
 	}
 
+	s.authState.mu.RLock()
+	loggedOut := s.authState.loggedOut
 	var sessionID string
 	if c, err := r.Cookie("affine_session"); err == nil && c.Value != "" {
 		sessionID = c.Value
@@ -1261,20 +1293,47 @@ func (s *Server) getSessionUser(r *http.Request) *UserInfo {
 
 	if sessionID != "" {
 		if u, ok := s.authState.sessions[sessionID]; ok {
-			return &u
+			s.authState.mu.RUnlock()
+			uCopy := u
+			return &uCopy
 		}
 	}
 
 	authHeader := r.Header.Get("Authorization")
+	var bearerToken string
 	if strings.HasPrefix(strings.ToLower(authHeader), "bearer ") {
-		token := strings.TrimSpace(authHeader[7:])
-		if u, ok := s.authState.sessions[token]; ok {
-			return &u
+		bearerToken = strings.TrimSpace(authHeader[7:])
+		if u, ok := s.authState.sessions[bearerToken]; ok {
+			s.authState.mu.RUnlock()
+			uCopy := u
+			return &uCopy
 		}
 	}
 
-	u := s.authState.defaultUser
-	return &u
+	defaultUser := s.authState.defaultUser
+	s.authState.mu.RUnlock()
+
+	for _, candidate := range []string{bearerToken, sessionID} {
+		if candidate == "" || !strings.Contains(candidate, ".") {
+			continue
+		}
+		res := authsession.VerifyAccessToken(candidate, "key-1", []byte(s.cfg.JWTSecret), time.Now().Unix())
+		if res.Status == "valid" && res.UserID != nil && *res.UserID != "" {
+			return &UserInfo{
+				ID:            *res.UserID,
+				Name:          *res.UserID,
+				EmailVerified: true,
+				HasPassword:   true,
+				Features:      []string{},
+			}
+		}
+	}
+
+	if s.cfg.RequireAuth || s.cfg.Production || loggedOut {
+		return nil
+	}
+
+	return &defaultUser
 }
 
 func (s *Server) handlePreflight(w http.ResponseWriter, r *http.Request) {
@@ -1307,39 +1366,44 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Ensure cookie exists so browser preserves state
-	if c, err := r.Cookie("affine_session"); err != nil || c.Value == "" {
-		sessionID := fmt.Sprintf("sess_%d", time.Now().UnixNano())
-		s.authState.mu.Lock()
-		s.authState.sessions[sessionID] = *u
-		s.authState.mu.Unlock()
+	// Ensure cookie exists in dev mode so browser preserves state
+	if !s.cfg.RequireAuth && !s.cfg.Production {
+		if c, err := r.Cookie("affine_session"); err != nil || c.Value == "" {
+			sessionID := "sess_" + randomHex(16)
+			csrfToken := "csrf_" + randomHex(16)
+			s.authState.mu.Lock()
+			s.authState.sessions[sessionID] = *u
+			s.authState.mu.Unlock()
 
-		for _, cookieName := range []string{"affine_session", "nexio_session"} {
-			http.SetCookie(w, &http.Cookie{
-				Name:     cookieName,
-				Value:    sessionID,
-				Path:     "/",
-				MaxAge:   86400 * 7,
-				SameSite: http.SameSiteLaxMode,
-			})
-		}
-		for _, cookieName := range []string{"affine_user_id", "nexio_user_id"} {
-			http.SetCookie(w, &http.Cookie{
-				Name:     cookieName,
-				Value:    u.ID,
-				Path:     "/",
-				MaxAge:   86400 * 7,
-				SameSite: http.SameSiteLaxMode,
-			})
-		}
-		for _, cookieName := range []string{"affine_csrf_token", "nexio_csrf_token"} {
-			http.SetCookie(w, &http.Cookie{
-				Name:     cookieName,
-				Value:    "csrf_token_dev",
-				Path:     "/",
-				MaxAge:   86400 * 7,
-				SameSite: http.SameSiteLaxMode,
-			})
+			for _, cookieName := range []string{"affine_session", "nexio_session"} {
+				http.SetCookie(w, &http.Cookie{
+					Name:     cookieName,
+					Value:    sessionID,
+					Path:     "/",
+					MaxAge:   86400 * 7,
+					HttpOnly: true,
+					Secure:   s.cfg.Production,
+					SameSite: http.SameSiteLaxMode,
+				})
+			}
+			for _, cookieName := range []string{"affine_user_id", "nexio_user_id"} {
+				http.SetCookie(w, &http.Cookie{
+					Name:     cookieName,
+					Value:    u.ID,
+					Path:     "/",
+					MaxAge:   86400 * 7,
+					SameSite: http.SameSiteLaxMode,
+				})
+			}
+			for _, cookieName := range []string{"affine_csrf_token", "nexio_csrf_token"} {
+				http.SetCookie(w, &http.Cookie{
+					Name:     cookieName,
+					Value:    csrfToken,
+					Path:     "/",
+					MaxAge:   86400 * 7,
+					SameSite: http.SameSiteLaxMode,
+				})
+			}
 		}
 	}
 
@@ -1372,6 +1436,11 @@ func (s *Server) handleMethods(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyCaptchaRequest(r) {
+		writeJSONError(w, http.StatusBadRequest, "CAPTCHA_VERIFICATION_FAILED", "Captcha verification failed.")
+		return
+	}
+
 	var req struct {
 		UserID   string `json:"user_id"`
 		Email    string `json:"email"`
@@ -1379,6 +1448,11 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if s.cfg.RequireAuth || s.cfg.Production {
+		writeJSONError(w, http.StatusForbidden, "ACTION_FORBIDDEN", "Standalone Go password sign-in bypass is disabled when RequireAuth or Production is enabled.")
 		return
 	}
 
@@ -1409,7 +1483,8 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		Features:      []string{},
 	}
 
-	sessionID := fmt.Sprintf("sess_%d", time.Now().UnixNano())
+	sessionID := "sess_" + randomHex(16)
+	csrfToken := "csrf_" + randomHex(16)
 
 	s.authState.mu.Lock()
 	s.authState.loggedOut = false
@@ -1429,6 +1504,8 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 			Value:    sessionID,
 			Path:     "/",
 			MaxAge:   86400 * 7,
+			HttpOnly: true,
+			Secure:   s.cfg.Production,
 			SameSite: http.SameSiteLaxMode,
 		})
 	}
@@ -1444,7 +1521,7 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	for _, cookieName := range []string{"affine_csrf_token", "nexio_csrf_token"} {
 		http.SetCookie(w, &http.Cookie{
 			Name:     cookieName,
-			Value:    "csrf_token_dev",
+			Value:    csrfToken,
 			Path:     "/",
 			MaxAge:   86400 * 7,
 			SameSite: http.SameSiteLaxMode,
@@ -1465,6 +1542,13 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		"user_id":       user.ID,
 		"session_id":    sessionID,
 		"expires_at":    exp,
+	})
+}
+
+func (s *Server) handleOpenAppSignInCode(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{
+		"code": "oac_" + randomHex(16),
 	})
 }
 
@@ -1530,12 +1614,17 @@ func (s *Server) handleOAuthPreflight(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.RequireAuth || s.cfg.Production {
+		writeJSONError(w, http.StatusForbidden, "ACTION_FORBIDDEN", "Mock OAuth login is disabled in production.")
+		return
+	}
+
 	provider := r.URL.Query().Get("provider")
 	if provider == "" {
 		provider = "Google"
 	}
 	redirectURI := r.URL.Query().Get("redirect_uri")
-	if redirectURI == "" {
+	if !isSafeRelativeRedirect(redirectURI) {
 		redirectURI = "/"
 	}
 
@@ -1553,7 +1642,8 @@ func (s *Server) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 		Features:      []string{},
 	}
 
-	sessionID := fmt.Sprintf("sess_%d", time.Now().UnixNano())
+	sessionID := "sess_" + randomHex(16)
+	csrfToken := "csrf_" + randomHex(16)
 
 	s.authState.mu.Lock()
 	s.authState.loggedOut = false
@@ -1567,6 +1657,7 @@ func (s *Server) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 			Value:    sessionID,
 			Path:     "/",
 			MaxAge:   86400 * 7,
+			HttpOnly: true,
 			SameSite: http.SameSiteLaxMode,
 		})
 	}
@@ -1582,7 +1673,7 @@ func (s *Server) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 	for _, cookieName := range []string{"affine_csrf_token", "nexio_csrf_token"} {
 		http.SetCookie(w, &http.Cookie{
 			Name:     cookieName,
-			Value:    "csrf_token_dev",
+			Value:    csrfToken,
 			Path:     "/",
 			MaxAge:   86400 * 7,
 			SameSite: http.SameSiteLaxMode,
@@ -1769,6 +1860,10 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMagicLink(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.RequireAuth || s.cfg.Production {
+		writeJSONError(w, http.StatusForbidden, "ACTION_FORBIDDEN", "Dev magic-link bypass is disabled in production.")
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"verifyToken": "dev-magic-link-token",
@@ -1777,10 +1872,26 @@ func (s *Server) handleMagicLink(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCaptcha(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	nativeClient := strings.EqualFold(r.Header.Get("x-affine-client-kind"), "native")
+	if !nativeClient && s.cfg.TurnstileSiteKey != "" && s.cfg.TurnstileSecret != "" {
+		json.NewEncoder(w).Encode(map[string]any{
+			"provider": "turnstile",
+			"siteKey":  s.cfg.TurnstileSiteKey,
+			"action":   "auth-sign-in",
+		})
+		return
+	}
+	challenge, resource := s.issueCaptchaChallenge()
+	bits := s.cfg.CaptchaBits
+	if bits == 0 {
+		bits = hashcash.DefaultBits
+	}
 	json.NewEncoder(w).Encode(map[string]any{
-		"challenge": "challenge_dev",
-		"resource":  "auth",
-		"bits":      0,
+		"provider":  "hashcash",
+		"challenge": challenge,
+		"resource":  resource,
+		"bits":      bits,
 	})
 }
 
@@ -2036,6 +2147,26 @@ func (s *Server) handleGraphQL(w http.ResponseWriter, r *http.Request) {
 
 	u := s.getSessionUser(r)
 
+	isPublicGQL := op == "serverConfig" || op == "oauthProviders" || op == "getCurrentUser" ||
+		strings.Contains(query, "serverconfig") || strings.Contains(query, "oauthproviders")
+	if s.cfg.RequireAuth && u == nil && !isPublicGQL {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]any{
+			"errors": []map[string]any{
+				{
+					"message": "Authentication required",
+					"extensions": map[string]any{
+						"status": 401,
+						"code":   "UNAUTHORIZED",
+						"name":   "AUTHENTICATION_REQUIRED",
+					},
+				},
+			},
+			"data": nil,
+		})
+		return
+	}
+
 	if op == "readNotification" || strings.Contains(query, "readnotification") {
 		data["readNotification"] = true
 	}
@@ -2122,17 +2253,21 @@ func (s *Server) handleGraphQL(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if strings.Contains(query, "serverconfig") || op == "serverConfig" {
+		features := []string{
+			"LocalWorkspace",
+			"Comment",
+			"Copilot",
+			"OAuth",
+		}
+		if s.cfg.CaptchaEnabled {
+			features = append(features, "Captcha")
+		}
 		data["serverConfig"] = map[string]any{
 			"__typename": "ServerConfigType",
-			"version":     "0.27.5",
-			"baseUrl":     "http://localhost:8080",
-			"name":        "Nexio Cloud",
-			"features": []string{
-				"LocalWorkspace",
-				"Comment",
-				"Copilot",
-				"OAuth",
-			},
+			"version":    "0.27.5",
+			"baseUrl":    "http://localhost:8080",
+			"name":       "Nexio Cloud",
+			"features":   features,
 			"type":              "selfhosted",
 			"initialized":       true,
 			"calendarProviders": []string{},
@@ -2198,6 +2333,14 @@ func (s *Server) handleGraphQL(w http.ResponseWriter, r *http.Request) {
 		} else if v, ok := req.Variables["workspaceId"].(string); ok && v != "" {
 			wsID = v
 		}
+		if s.cfg.RequireAuth && !s.hasWorkspaceAccess(u, wsID) {
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(map[string]any{
+				"errors": []map[string]any{{"message": "Forbidden", "extensions": map[string]any{"status": 403, "name": "ACTION_FORBIDDEN"}}},
+				"data":   nil,
+			})
+			return
+		}
 		data["deleteWorkspace"] = s.deleteCloudWorkspace(wsID)
 	}
 
@@ -2210,6 +2353,14 @@ func (s *Server) handleGraphQL(w http.ResponseWriter, r *http.Request) {
 			wsID = v
 		} else if v, ok := req.Variables["id"].(string); ok && v != "" {
 			wsID = v
+		}
+		if s.cfg.RequireAuth && !s.hasWorkspaceAccess(u, wsID) {
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(map[string]any{
+				"errors": []map[string]any{{"message": "Forbidden", "extensions": map[string]any{"status": 403, "name": "ACTION_FORBIDDEN"}}},
+				"data":   nil,
+			})
+			return
 		}
 		data["workspace"] = map[string]any{
 			"__typename": "WorkspaceType",
@@ -5676,6 +5827,13 @@ func (s *Server) handleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) Handler() http.Handler {
+	handler := s.rateLimitMiddleware(s.mux)
+	handler = corsMiddleware(handler)
+	handler = loggingMiddleware(handler)
+	return handler
+}
+
 func (s *Server) Start() error {
 	addr := fmt.Sprintf(":%s", s.cfg.Port)
 	displayAddr := fmt.Sprintf("http://0.0.0.0%s (dual-stack)", addr)
@@ -5683,10 +5841,8 @@ func (s *Server) Start() error {
 		addr = fmt.Sprintf("%s:%s", s.cfg.Host, s.cfg.Port)
 		displayAddr = fmt.Sprintf("http://%s", addr)
 	}
-	log.Printf("[Nexio Go Server] Starting on %s", displayAddr)
-	handler := corsMiddleware(s.mux)
-	handler = loggingMiddleware(handler)
-	return http.ListenAndServe(addr, handler)
+	log.Printf("[Nexio Go Server] Starting on %s (production=%v requireAuth=%v captcha=%v rateLimit=%v)", displayAddr, s.cfg.Production, s.cfg.RequireAuth, s.cfg.CaptchaEnabled, s.cfg.RateLimitEnabled)
+	return http.ListenAndServe(addr, s.Handler())
 }
 
 const defaultInstallSh = `#!/bin/sh

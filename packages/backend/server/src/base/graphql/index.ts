@@ -60,7 +60,7 @@ export type GraphqlContext = {
 
             // @ts-expect-error allow assign
             formattedError.extensions = ufe.toJSON();
-            if (env.namespaces.canary) {
+            if (env.dev && env.namespaces.canary) {
               formattedError.extensions.stacktrace = ufe.stacktrace;
             }
             return formattedError;

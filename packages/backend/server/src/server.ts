@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { type IncomingMessage, request as httpRequest } from 'node:http';
 
 import type { RawBodyRequest } from '@nestjs/common';
@@ -8,6 +9,8 @@ import { type NextFunction, type Request, type Response, raw } from 'express';
 import graphqlUploadExpress from 'graphql-upload/graphqlUploadExpress.mjs';
 
 import {
+  ActionForbidden,
+  AuthenticationRequired,
   NexioLogger,
   buildCorsAllowedOrigins,
   CacheInterceptor,
@@ -17,19 +20,24 @@ import {
   CORS_ALLOWED_METHODS,
   CORS_EXPOSED_HEADERS,
   corsOriginCallback,
+  getRequestTrackerId,
   GlobalExceptionFilter,
   normalizeServerPath,
+  setCurrentRlsUserId,
+  ThrottlerStorage,
+  TooManyRequest,
   URLHelper,
 } from './base';
 import { SocketIoAdapter } from './base/websocket';
 import { AuthGuard } from './core/auth';
+import { PermissionAccess } from './core/permission';
 import { TelemetryService } from './core/telemetry/service';
 import { ServerRole } from './env';
 import { serverTimingAndCache } from './middleware/timing';
 
 const OneMB = 1024 * 1024;
 const GO_WORKSPACE_ROUTE_RE =
-  /^\/api(?:\/v1)?\/workspaces\/(?:init$|[^/]+\/(?:modules|members|projects|issues|timelogs|sprints|labels|channels|messages|dms|chat|office|search|activity|notifications|calendar|crm|ats|integrations)(?:\/|$)|[^/]+\/docs\/[^/]+\/(?:linked-issues|versions|comments)(?:\/|$))/;
+  /^\/api(?:\/v1)?\/workspaces\/(?:init$|([^/]+)\/(?:modules|members|projects|issues|timelogs|sprints|labels|channels|messages|dms|chat|office|search|activity|notifications|calendar|crm|ats|integrations)(?:\/|$)|([^/]+)\/docs\/[^/]+\/(?:linked-issues|versions|comments)(?:\/|$))/;
 
 function stripServerPrefix(url: string, serverPrefix: string): string {
   if (serverPrefix && url.startsWith(serverPrefix)) {
@@ -39,11 +47,26 @@ function stripServerPrefix(url: string, serverPrefix: string): string {
   return url;
 }
 
-function createGoWorkspaceProxy(serverPath: string) {
+function sendUfeError(
+  res: Response,
+  err: AuthenticationRequired | ActionForbidden | TooManyRequest
+) {
+  res.status(err.status).json(err.toJSON());
+}
+
+function createGoWorkspaceProxy(
+  app: NestExpressApplication,
+  serverPath: string,
+  internalProxySecret: string
+) {
   const serverPrefix = normalizeServerPath(serverPath);
   const goPort = Number(process.env.NEXIO_GO_PORT || 3020);
+  const config = app.get(Config);
+  const authGuard = app.get(AuthGuard);
+  const throttlerStorage = app.get(ThrottlerStorage);
+  const permissionAccess = app.get(PermissionAccess, { strict: false });
 
-  return (req: Request, res: Response, next: NextFunction) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
     if (!Number.isFinite(goPort) || goPort <= 0) {
       next();
       return;
@@ -52,10 +75,60 @@ function createGoWorkspaceProxy(serverPath: string) {
     const rawUrl = req.originalUrl || req.url || '/';
     const targetUrl = stripServerPrefix(rawUrl, serverPrefix);
     const pathname = targetUrl.split('?')[0] ?? '/';
+    const match = GO_WORKSPACE_ROUTE_RE.exec(pathname);
 
-    if (!GO_WORKSPACE_ROUTE_RE.test(pathname)) {
+    if (!match) {
       next();
       return;
+    }
+
+    let session;
+    try {
+      session = await authGuard.signIn(req, res, false);
+    } catch {
+      session = null;
+    }
+
+    if (!session?.user?.id) {
+      sendUfeError(res, new AuthenticationRequired());
+      return;
+    }
+    setCurrentRlsUserId(session.user.id);
+
+    if (config.throttle.enabled) {
+      const defaultThrottle = config.throttle.throttlers.default;
+      const tracker = `throttler:proxy:${getRequestTrackerId(req)}`;
+      const result = await throttlerStorage.increment(
+        `${tracker};default`,
+        defaultThrottle.ttl,
+        defaultThrottle.limit,
+        defaultThrottle.ttl,
+        'default'
+      );
+      if (result.isBlocked) {
+        res.setHeader('Retry-After', String(result.timeToBlockExpire));
+        sendUfeError(res, new TooManyRequest());
+        return;
+      }
+      res.setHeader('X-RateLimit-Limit', String(defaultThrottle.limit));
+      res.setHeader(
+        'X-RateLimit-Remaining',
+        String(Math.max(0, defaultThrottle.limit - result.totalHits))
+      );
+      res.setHeader('X-RateLimit-Reset', String(result.timeToExpire));
+    }
+
+    const workspaceId = match[1] ?? match[2];
+    if (workspaceId && workspaceId !== 'init') {
+      try {
+        await permissionAccess
+          .user(session.user.id)
+          .workspace(workspaceId)
+          .assert('Workspace.Read');
+      } catch {
+        sendUfeError(res, new ActionForbidden());
+        return;
+      }
     }
 
     const rawBody = (req as RawBodyRequest<Request>).rawBody;
@@ -80,11 +153,24 @@ function createGoWorkspaceProxy(serverPath: string) {
         value !== undefined &&
         lower !== 'host' &&
         lower !== 'content-length' &&
-        lower !== 'transfer-encoding'
+        lower !== 'transfer-encoding' &&
+        lower !== 'x-nexio-proxy-secret' &&
+        lower !== 'x-nexio-user-id' &&
+        lower !== 'x-nexio-user-email' &&
+        lower !== 'x-nexio-user-name'
       ) {
         headers[key] = value;
       }
     }
+    headers['x-nexio-proxy-secret'] = internalProxySecret;
+    headers['x-nexio-user-id'] = session.user.id;
+    if (session.user.email) {
+      headers['x-nexio-user-email'] = session.user.email;
+    }
+    if (session.user.name) {
+      headers['x-nexio-user-name'] = session.user.name;
+    }
+
     if (payload) {
       headers['content-length'] = String(payload.length);
       if (!headers['content-type']) {
@@ -209,7 +295,9 @@ export async function run() {
     app.setGlobalPrefix(serverPath);
   }
 
-  app.use(createGoWorkspaceProxy(serverPath));
+  const internalProxySecret =
+    process.env.NEXIO_INTERNAL_PROXY_SECRET || randomBytes(32).toString('hex');
+  app.use(createGoWorkspaceProxy(app, serverPath, internalProxySecret));
   app.use(serverTimingAndCache);
 
   app.use(
@@ -245,7 +333,9 @@ export async function run() {
   logger.log(`Nexio Server is running in [${env.DEPLOYMENT_TYPE}] mode`);
   logger.log(`Listening on http://${formattedAddr}:${config.server.port}`);
   logger.log(`And the public server should be recognized as ${url.baseUrl}`);
-  logger.log(
-    `API Documentation available at http://${formattedAddr}:${config.server.port}/api/docs`
-  );
+  if (!env.prod) {
+    logger.log(
+      `API Documentation available at http://${formattedAddr}:${config.server.port}/api/docs`
+    );
+  }
 }

@@ -50,9 +50,13 @@ export class CaptchaService {
   }
 
   async getClientConfig(nativeClient: boolean) {
-    const provider = nativeClient
-      ? ('hashcash' as const)
-      : ('turnstile' as const);
+    const hasTurnstile = Boolean(
+      this.captcha.turnstile.secret && this.captcha.turnstile.siteKey
+    );
+    const provider =
+      !nativeClient && hasTurnstile
+        ? ('turnstile' as const)
+        : ('hashcash' as const);
     if (provider === 'turnstile') {
       return {
         provider,
@@ -124,8 +128,8 @@ export class CaptchaService {
   private setup() {
     if (this.config.captcha.enabled) {
       if (!this.captcha.turnstile.secret || !this.captcha.turnstile.siteKey) {
-        throw new Error(
-          'Enabled captcha requires Turnstile secret and site key.'
+        this.logger.warn(
+          'Turnstile secret/siteKey not configured; falling back to built-in hashcash proof-of-work captcha.'
         );
       }
       this.server.enableFeature(ServerFeature.Captcha);
