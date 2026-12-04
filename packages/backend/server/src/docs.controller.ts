@@ -1,7 +1,6 @@
 import { Controller, Get, Header } from '@nestjs/common';
 
-import { SkipThrottle } from './base';
-import { Public } from './core/auth';
+import { NotFound, Throttle } from './base';
 
 const openApiSpec = {
   openapi: '3.0.0',
@@ -1077,20 +1076,23 @@ function renderDocsHtml(): string {
 </html>`;
 }
 
+@Throttle('default')
 @Controller('/api/docs')
 export class DocsController {
-  @SkipThrottle()
-  @Public()
   @Get()
   @Header('Content-Type', 'text/html; charset=utf-8')
   getDocs(): string {
+    if (env.prod) {
+      throw new NotFound();
+    }
     return renderDocsHtml();
   }
 
-  @SkipThrottle()
-  @Public()
   @Get('openapi.json')
   getOpenApiSpec() {
+    if (env.prod) {
+      throw new NotFound();
+    }
     return openApiSpec;
   }
 }

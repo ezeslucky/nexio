@@ -30,8 +30,21 @@ export { NexioLogger } from './logger';
 export { CallMetric, metrics } from './metrics';
 export { Lock, Locker, Mutex, RequestMutex } from './mutex';
 export * from './nestjs';
-export { type PrismaTransaction } from './prisma';
+export {
+  CLS_RLS_BYPASS,
+  CLS_RLS_USER_ID,
+  getCurrentRlsUserId,
+  type PrismaTransaction,
+  setCurrentRlsUserId,
+  withRlsBypass,
+  withRlsScope,
+} from './prisma';
 export * from './storage';
 export { type StorageProviderConfig } from './storage';
-export { CloudThrottlerGuard, SkipThrottle, Throttle } from './throttler';
+export {
+  CloudThrottlerGuard,
+  SkipThrottle,
+  Throttle,
+  ThrottlerStorage,
+} from './throttler';
 export * from './utils';

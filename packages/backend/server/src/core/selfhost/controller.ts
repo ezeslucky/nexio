@@ -7,6 +7,7 @@ import {
   InternalServerError,
   Mutex,
   PasswordRequired,
+  Throttle,
   UseNamedGuard,
 } from '../../base';
 import { Models } from '../../models';
@@ -20,6 +21,7 @@ interface CreateUserInput {
   password: string;
 }
 
+@Throttle('strict')
 @UseNamedGuard('selfhost')
 @Controller('/api/setup')
 export class CustomSetupController {

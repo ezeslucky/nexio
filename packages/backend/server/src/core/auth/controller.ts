@@ -365,7 +365,7 @@ export class AuthController {
   }
 
   @UseNamedGuard('version')
-  @Throttle('default', { limit: 1200 })
+  @Throttle('default', { limit: 120 })
   @Public()
   @Get('/session')
   @Header('Cache-Control', 'no-store')

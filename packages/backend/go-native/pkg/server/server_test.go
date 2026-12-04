@@ -8,7 +8,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/ezeslucky/nexio/packages/backend/go-native/pkg/authsession"
+	"github.com/ezeslucky/nexio/packages/backend/go-native/pkg/hashcash"
 	"github.com/gorilla/websocket"
 )
 
@@ -171,5 +174,161 @@ func TestSocketIORealtimeAndDocSync(t *testing.T) {
 	_, loadAck, err := conn.ReadMessage()
 	if err != nil || !strings.HasPrefix(string(loadAck), "433[") || !strings.Contains(string(loadAck), `"missing":"`+emptyDocB64+`"`) {
 		t.Fatalf("unexpected load doc ack: %q (err=%v)", string(loadAck), err)
+	}
+}
+
+func TestProductionSecurityHardening(t *testing.T) {
+	t.Setenv("NODE_ENV", "production")
+	t.Setenv("NEXIO_JWT_SECRET", "")
+	cfg := LoadConfig()
+	if !cfg.Production || !cfg.RequireAuth || !cfg.CaptchaEnabled || !cfg.RateLimitEnabled {
+		t.Fatalf("expected production security flags enabled, got %+v", cfg)
+	}
+	if cfg.JWTSecret == "" || cfg.JWTSecret == "nexio-default-development-jwt-secret-key-32b" {
+		t.Fatalf("expected non-default ephemeral JWT secret in production, got %q", cfg.JWTSecret)
+	}
+
+	cfg.InternalProxySecret = "proxy-secret-test"
+	cfg.CaptchaBits = 16
+	srv := NewServer(cfg)
+	handler := srv.Handler()
+
+	// 1. Auth required on API routes, GraphQL (non-public), and Socket.IO
+	for _, tc := range []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/api/workspaces/ws-1/projects", ""},
+		{http.MethodGet, "/api/copilot/credits", ""},
+		{http.MethodGet, "/socket.io/?EIO=4&transport=polling", ""},
+		{http.MethodPost, "/graphql", `{"operationName":"getWorkspaces","query":"query getWorkspaces { workspaces { id } }"}`},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		if tc.body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s expected 401 when unauthenticated, got %d (%s)", tc.method, tc.path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Public serverConfig should include Captcha feature when enabled
+	gqlReq := httptest.NewRequest(http.MethodPost, "/graphql", strings.NewReader(`{"operationName":"serverConfig","query":"query serverConfig { serverConfig { features } }"}`))
+	gqlReq.Header.Set("Content-Type", "application/json")
+	gqlRec := httptest.NewRecorder()
+	handler.ServeHTTP(gqlRec, gqlReq)
+	if gqlRec.Code != http.StatusOK || !strings.Contains(gqlRec.Body.String(), `"Captcha"`) {
+		t.Fatalf("expected public serverConfig with Captcha feature, got %d (%s)", gqlRec.Code, gqlRec.Body.String())
+	}
+
+	// 2. Tenant isolation on workspace endpoints
+	now := time.Now().Unix()
+	userAToken, _ := authsession.SignAccessToken("user-a", "sess-a", "key-1", []byte(cfg.JWTSecret), now, now+3600)
+	userBToken, _ := authsession.SignAccessToken("user-b", "sess-b", "key-1", []byte(cfg.JWTSecret), now, now+3600)
+
+	// User A creates a workspace
+	createReq := httptest.NewRequest(http.MethodPost, "/graphql", strings.NewReader(`{"operationName":"createWorkspace","query":"mutation createWorkspace { createWorkspace { id } }"}`))
+	createReq.Header.Set("Content-Type", "application/json")
+	createReq.Header.Set("Authorization", "Bearer "+userAToken)
+	createRec := httptest.NewRecorder()
+	handler.ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusOK {
+		t.Fatalf("user A createWorkspace failed: %d (%s)", createRec.Code, createRec.Body.String())
+	}
+	var createOut map[string]any
+	_ = json.Unmarshal(createRec.Body.Bytes(), &createOut)
+	wsID := createOut["data"].(map[string]any)["createWorkspace"].(map[string]any)["id"].(string)
+
+	// User B cannot access User A's workspace (403)
+	bReq := httptest.NewRequest(http.MethodGet, "/api/workspaces/"+wsID+"/projects", nil)
+	bReq.Header.Set("Authorization", "Bearer "+userBToken)
+	bRec := httptest.NewRecorder()
+	handler.ServeHTTP(bRec, bReq)
+	if bRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for cross-tenant workspace read, got %d", bRec.Code)
+	}
+
+	// User A can access own workspace (200)
+	aReq := httptest.NewRequest(http.MethodGet, "/api/workspaces/"+wsID+"/projects", nil)
+	aReq.Header.Set("Authorization", "Bearer "+userAToken)
+	aRec := httptest.NewRecorder()
+	handler.ServeHTTP(aRec, aReq)
+	if aRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for owner workspace read, got %d", aRec.Code)
+	}
+
+	// Trusted NestJS proxy header grants access
+	pReq := httptest.NewRequest(http.MethodGet, "/api/workspaces/"+wsID+"/projects", nil)
+	pReq.Header.Set("X-Nexio-Proxy-Secret", "proxy-secret-test")
+	pReq.Header.Set("X-Nexio-User-Id", "user-a")
+	pRec := httptest.NewRecorder()
+	handler.ServeHTTP(pRec, pReq)
+	if pRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for trusted proxy request, got %d", pRec.Code)
+	}
+
+	// 3. Captcha enforced on public sign-in + replay rejected
+	noCapReq := httptest.NewRequest(http.MethodPost, "/api/auth/sign-in", strings.NewReader(`{"email":"a@b.com","password":"pw"}`))
+	noCapRec := httptest.NewRecorder()
+	handler.ServeHTTP(noCapRec, noCapReq)
+	if noCapRec.Code != http.StatusBadRequest || !strings.Contains(noCapRec.Body.String(), "CAPTCHA_VERIFICATION_FAILED") {
+		t.Fatalf("expected CAPTCHA_VERIFICATION_FAILED without captcha, got %d (%s)", noCapRec.Code, noCapRec.Body.String())
+	}
+
+	capGetReq := httptest.NewRequest(http.MethodGet, "/api/auth/captcha", nil)
+	capGetRec := httptest.NewRecorder()
+	handler.ServeHTTP(capGetRec, capGetReq)
+	var capPayload struct {
+		Provider  string `json:"provider"`
+		Challenge string `json:"challenge"`
+		Resource  string `json:"resource"`
+		Bits      uint32 `json:"bits"`
+	}
+	_ = json.Unmarshal(capGetRec.Body.Bytes(), &capPayload)
+	if capPayload.Provider != "hashcash" || capPayload.Challenge == "" || capPayload.Resource == "" {
+		t.Fatalf("expected hashcash challenge payload, got %+v", capPayload)
+	}
+	stamp := hashcash.MintChallengeResponse(capPayload.Resource, capPayload.Bits)
+	withCapReq := httptest.NewRequest(http.MethodPost, "/api/auth/sign-in", strings.NewReader(`{"email":"a@b.com","password":"pw"}`))
+	withCapReq.Header.Set("x-captcha-provider", "hashcash")
+	withCapReq.Header.Set("x-captcha-challenge", capPayload.Challenge)
+	withCapReq.Header.Set("x-captcha-token", stamp)
+	withCapRec := httptest.NewRecorder()
+	handler.ServeHTTP(withCapRec, withCapReq)
+	// Captcha passes; production mode blocks standalone dev login bypass with 403 rather than 400 captcha error
+	if withCapRec.Code != http.StatusForbidden {
+		t.Fatalf("expected captcha to pass and production sign-in bypass guard to return 403, got %d (%s)", withCapRec.Code, withCapRec.Body.String())
+	}
+
+	// 4. Dev bypasses disabled in production
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodPost, "/api/auth/magic-link"},
+		{http.MethodGet, "/oauth/login"},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 in production for dev bypass %s %s, got %d", tc.method, tc.path, rec.Code)
+		}
+	}
+
+	// 5. Rate limiting triggers 429 on strict auth endpoint after 20 requests
+	var lastStatus int
+	for i := 0; i < 25; i++ {
+		rlReq := httptest.NewRequest(http.MethodPost, "/api/auth/preflight", strings.NewReader(`{"email":"test@example.com"}`))
+		rlReq.RemoteAddr = "203.0.113.77:12345"
+		rlRec := httptest.NewRecorder()
+		handler.ServeHTTP(rlRec, rlReq)
+		lastStatus = rlRec.Code
+	}
+	if lastStatus != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 Too Many Requests after burst on strict auth route, got %d", lastStatus)
 	}
 }

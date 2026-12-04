@@ -17,6 +17,7 @@ import {
   getClientVersionFromRequest,
   getRequestResponseFromContext,
   parseCookies,
+  setCurrentRlsUserId,
   UnsupportedClientVersion,
 } from '../../base';
 import { WEBSOCKET_OPTIONS } from '../../base/websocket';
@@ -66,6 +67,7 @@ export class AuthGuard implements CanActivate, OnModuleInit {
     );
 
     const authedUser = await this.signIn(req, res, isPublic);
+    setCurrentRlsUserId(authedUser?.user?.id);
 
     if (isPublic) {
       return true;

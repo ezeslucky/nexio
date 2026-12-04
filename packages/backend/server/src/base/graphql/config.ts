@@ -15,7 +15,7 @@ defineModuleConfig('graphql', {
     desc: 'The config for underlying nestjs GraphQL and apollo driver engine.',
     default: {
       // @TODO(@forehalo): need a flag to tell user `Restart Required` configs
-      introspection: true,
+      introspection: process.env.NODE_ENV !== 'production',
     },
     link: 'https://docs.nestjs.com/graphql/quick-start',
   },
