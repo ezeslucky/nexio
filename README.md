@@ -5,7 +5,7 @@ Next-generation all-in-one workspace, knowledge operating system, and AI automat
 
 ---
 
-## ⚡ Instant Install (1-Line Terminal Installers)
+##  Instant Install (1-Line Terminal Installers)
 
 Install and run Nexio on any platform in seconds:
 
@@ -21,12 +21,12 @@ irm https://www.technexio.me/install.ps1 | iex
 
 ---
 
-## ✨ Features
+##  Features
 
-- **🎨 Edgeless Canvas for Every Kind of Block**  
+- ** Edgeless Canvas for Every Kind of Block**  
   A true infinite canvas where any block can live together on the same surface: rich text, sticky notes, shapes, multi-view databases, embedded web pages, linked pages, and presentation slides. Documents and whiteboards are fully merged so you can write, sketch, plan, and present in a single space.
 
-- **⚡ Visual AI Automation Workflow Studio (n8n-style)**  
+- ** Visual AI Automation Workflow Studio (n8n-style)**  
   Create powerful multi-step AI automations directly inside your workspace:
   - **Node-Based Canvas**: Drag-and-drop triggers, AI reasoning models, logic branches, and output actions with dynamic bezier connector cables.
   - **Rich Node Catalog**:
@@ -37,24 +37,24 @@ irm https://www.technexio.me/install.ps1 | iex
   - **Live Execution Engine**: Test and inspect runs with real-time status pulses, node-by-node execution tracing, and a sliding debug console.
   - **Templates Included**: Pre-built starter templates for AI content summarization, meeting note triage, and ticket management.
 
-- **🤖 Multimodal AI Partner for Your Work**  
+- ** Multimodal AI Partner for Your Work**  
   Draft reports, turn outlines into slide decks, summarize long documents into mind maps, or organize your backlog into clear task boards. Nexio’s AI features plug directly into the canvas to brainstorm, refactor structure, and generate content where you work.
 
-- **🔐 Google & GitHub OAuth Integration**  
+- ** Google & GitHub OAuth Integration**  
   Seamless single sign-on (SSO) with Google and GitHub accounts. Sign in with one click and get routed straight to your workspace dashboard.
 
-- **💾 Local-First with Real-Time Collaboration**  
+- ** Local-First with Real-Time Collaboration**  
   Your data lives on your own disk first, with optional cloud sync and real-time collaboration across devices. Responsive and reliable offline, while seamlessly supporting multi-user sessions in the browser and desktop apps.
 
-- **🚀 Ultra-Fast Go Native Backend**  
+- ** Ultra-Fast Go Native Backend**  
   Equipped with a native Golang backend (`packages/backend/go-native`) providing high-concurrency document synchronization, Socket.IO v4 real-time transport, GraphQL APIs, and universal platform installers without requiring heavy external databases.
 
-- **🛠️ Self-Host & Shape Your Own Nexio**  
+- ** Self-Host & Shape Your Own Nexio**  
   Fork, self-host, and customize Nexio to match your workflows. Built with an open, extensible plugin architecture so teams can build custom blocks, node types, and integrations.
 
 ---
 
-## 🏛️ Architecture Overview
+##  Architecture Overview
 
 Nexio is organized as a **Yarn v4 + Turborepo monorepo** with high-performance TypeScript frontend packages, an ultra-fast Go backend daemon, native Rust modules, and an extensible block editor engine.
 
@@ -91,7 +91,7 @@ Nexio is organized as a **Yarn v4 + Turborepo monorepo** with high-performance T
 
 ---
 
-## 📂 Repository Structure
+##  Repository Structure
 
 ```text
 nexio/
@@ -119,7 +119,7 @@ nexio/
 
 ---
 
-## 📋 Requirements
+##  Requirements
 
 ### Core Requirements (Standard Development & Running)
 - **OS**: Linux, macOS, or Windows
@@ -136,7 +136,7 @@ nexio/
 
 ---
 
-## 🚀 Quick Start (Local Development)
+##  Quick Start (Local Development)
 
 ### 1. Clone & Install Dependencies
 
@@ -174,7 +174,7 @@ Once started, open your browser:
 
 ---
 
-## ⚡ Using the AI Workflow Studio
+##  Using the AI Workflow Studio
 
 1. Open your workspace and click **Workflow** in the left sidebar (or navigate to `/workflow`).
 2. Click **Create Workflow** or pick from the template library (*AI Content Summarizer*, *Meeting Notes Triage*, etc.).
@@ -185,7 +185,7 @@ Once started, open your browser:
 
 ---
 
-## 🤝 Acknowledgement & Inspiration
+##  Acknowledgement & Inspiration
 
 Nexio stands on the shoulders of pioneers in knowledge-work, visual collaboration, and automation:
 - **Quip & Notion** — universal document block model.
@@ -196,6 +196,6 @@ Nexio stands on the shoulders of pioneers in knowledge-work, visual collaboratio
 
 ---
 
-## 📄 License
+##  License
 
 Nexio is open-source software licensed under the [MIT License](LICENSE).
